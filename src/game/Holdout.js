@@ -49,6 +49,7 @@ const LURE_COST = 15, MUSIC_COST = 6; // monitor battery (%) per lure lullaby / 
 const WIN_GLASS = { x: 17.0, y: 1.45, z: 2.5 }; // June's window (east wall)
 const BANG_REST = 0.28, BANG_HIT = 0.1; // arm reach hitting the door or the shutters: measured so the claws stop at the surface
 const FIRST_WINDOW_REACT = 4; // seconds to get the shutters shut on his first window visit each night
+const WINDOW_LUNGE = 0.15; // shutters smashed → he's in your face (the grab's lunge does the rest)
 const DASH_TIME = 0.4, GRAB_REACH = 1.15; // a lost door fight: he bursts in and has you in 0.4 s
 
 export class Holdout {
@@ -235,10 +236,12 @@ export class Holdout {
     const sv = g.chapter.shutterV;
     // (latched shut while he knocks on them after you held them; each knock jolts them)
     this.shutterJolt = Math.max(0, this.shutterJolt - dt * 4);
-    const tgt = this.holding === 'window' || this.shutterLatch ? 1 - this.shutterJolt * 0.12 : 0;
+    const smashed = this.mode === 'breach' || this.mode === 'caughtWait'; // blown open: holding them does nothing now
+    const tgt = !smashed && (this.holding === 'window' || this.shutterLatch) ? 1 - this.shutterJolt * 0.12 : 0;
     if (Math.abs(sv - tgt) > 0.001) g.chapter.setShutters(sv + (tgt - sv) * Math.min(1, dt * (tgt ? 9 : 3)));
     // prompt
-    if (!this.monitorUp) {
+    if (smashed) g.ui.setPrompt(null);
+    else if (!this.monitorUp) {
       if (this.holding === 'window') g.ui.setPrompt('Mouse', 'Holding the shutters');
       else if (dYaw(this.windowYaw) < 0.4) g.ui.setPrompt('Hold mouse', 'Hold the shutters closed', `<kbd>${input.label('knock')}</kbd>Knock to see out`);
       else if (dYaw(this.shadowYaw) < 0.42) g.ui.setPrompt(input.label('musicbox'), this.thimble.singing ? 'The music box is playing' : this.songCool > 0 ? 'Wait for the music box' : 'Wind Thimble’s music box', 'He will hear it');
@@ -684,7 +687,7 @@ export class Holdout {
       g.audio.play('boom', { pos: { x: 12, y: 1.2, z: 5.0 }, gain: 0.5 });
       g.sound({ x: 12.0, z: 4.4, y: 1.0, radius: 7, strength: 1.1, color: PULSE.HUSH, source: 'hush' });
       g.player.shake = Math.max(g.player.shake, 1.0);
-      g.ui.hudDim(true); // nothing between you and him (the scare's own dim takes over)
+      g.hudHide = true; // nothing between you and him (the scare's own hide takes over)
       // a sprint at you along the nav path, timed so he reaches you DASH_TIME after the door gives
       const pl = g.player.pos;
       h.path = g.nav.find(h.x, h.z, pl.x, pl.z) || [[pl.x, pl.z]]; h.pathI = 0;
@@ -692,10 +695,19 @@ export class Holdout {
       for (const [x, z] of h.path) { len += Math.hypot(x - px, z - pz); px = x; pz = z; }
       this.dash = { t: 0, speed: Math.max(4, (len - GRAB_REACH) / DASH_TIME) };
     } else {
+      // he smashes the shutters open and the glass in, and is on you a moment later (a hard cut, no run-up)
+      if (this.monitorUp) this.toggleMonitor();
+      this.holding = null;
+      g.ui.setPrompt(null);
+      g.chapter.setShutters(0); // blown back against the wall
+      g.audio.play('door_slam', { pos: { x: 16.9, y: 1.4, z: 2.5 }, gain: 1, rate: 1.4 });
       g.audio.play('bottle_shatter', { pos: { x: 17, y: 1.4, z: 2.5 }, gain: 1 });
+      g.audio.play('boom', { pos: { x: 17, y: 1.4, z: 2.5 }, gain: 0.5 });
       g.sound({ x: 16.6, z: 2.5, y: 1.4, radius: 7, strength: 1.1, color: PULSE.HUSH, source: 'hush', euclid: true });
-      // he stays outside; his arms come in through the broken window (the grab that follows brings him to you)
-      this.timer = 0.6;
+      g.player.forcedLook = { x: WIN_GLASS.x, y: WIN_GLASS.y, z: WIN_GLASS.z, speed: 40 }; // snap to the window
+      g.player.shake = Math.max(g.player.shake, 1.2);
+      g.hudHide = true;
+      this.timer = WINDOW_LUNGE;
     }
     g.audio.play('hush_growl', { pos: h.headPos, gain: 1 });
     this.mode = 'breach';

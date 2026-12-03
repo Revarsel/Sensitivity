@@ -426,7 +426,7 @@ export class Game {
     this.state = 'play';
     this.resetPause();
     // a scare cut short by death or a restart must not leave the HUD dimmed or the view zoomed
-    this.scare = null; this.scareFx = null; this.ui.hudDim(false); this.camera.fov = this.settings.fov; this.camera.updateProjectionMatrix();
+    this.scare = null; this.scareFx = null; this.hudHide = false; this.camera.fov = this.settings.fov; this.camera.updateProjectionMatrix();
     this.ui.hud(true);
     this.chapter.start(cp);
     if (cp !== 'holdout') this.checkpoint(cp, true);
@@ -860,7 +860,7 @@ export class Game {
     this.scareFX(true);
     h.m.pose.jaw = 1;
     this.ui.clearHint();
-    this.ui.hudDim(true); // nothing between you and his face until the struggle prompt
+    this.hudHide = true; // nothing between you and his face until the struggle prompt
   }
 
   // The scare itself, shared by his grab, the holdout catch and Thimble's kill: a layered hit (sub slam,
@@ -924,7 +924,7 @@ export class Game {
     h.m.pose.thrash = t < 0.9 ? 1 - t / 0.9 : 0;
     h.m.pose.jaw = 1;
     // the lunge: his face right on you, then he settles back to arm's length for the struggle
-    if (t > 0.55 && !S.hudBack) { S.hudBack = true; this.ui.hudDim(false); }
+    if (t > 0.55 && !S.hudBack) { S.hudBack = true; this.hudHide = false; }
     if (S.lunge) {
       const k = Math.min(1, Math.max(0, (t - 0.22) / 0.45)), e = k * k * (3 - 2 * k);
       const d = S.near + (GRAB_DIST - S.near) * e;
@@ -1180,7 +1180,7 @@ export class Game {
     }
     this.updateFX(dt);
     this.pulses.update(dt);
-    this.ui.hudDim(this.paused || this.docOpen || !!this.sheet);
+    this.ui.hudDim(this.paused || this.docOpen || !!this.sheet || !!this.hudHide); // hudHide: the scare and a holdout break-in
 
     if (this.audio.ready) {
       const f = new THREE.Vector3(); this.camera.getWorldDirection(f);
