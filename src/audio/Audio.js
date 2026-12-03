@@ -1,6 +1,9 @@
 import { buildBank } from './SoundBank.js';
 import { midiHz, SR, rng } from './dsp.js';
 
+// sounds turned down by the "Reduce sudden loud sounds" setting
+const LOUD = new Set(['jumpscare', 'shriek', 'hush_wet', 'riser', 'door_slam', 'boom', 'bottle_shatter', 'glass', 'thunder', 'swell', 'gasp']);
+
 // The lullaby: D minor, 3/4. [midi, beats]
 export const LULLABY = [
   [62, 1], [65, 1], [69, 1], [69, 2], [67, 1], [65, 1], [64, 1], [62, 1], [64, 3],
@@ -25,12 +28,19 @@ export class AudioEngine {
     this.ctx = ctx;
     const comp = ctx.createDynamicsCompressor();
     comp.threshold.value = -10; comp.knee.value = 8; comp.ratio.value = 4; comp.attack.value = 0.004; comp.release.value = 0.2;
+    this.comp = comp;
     this.master = ctx.createGain();
     this.master.connect(comp).connect(ctx.destination);
+    // the world (effects, ambience and their reverb) passes a filter that muffles it while you hide;
+    // 'self' (your own breath and heartbeat) and music/voice/ui bypass it
+    this.worldLP = ctx.createBiquadFilter();
+    this.worldLP.type = 'lowpass'; this.worldLP.frequency.value = 20000; this.worldLP.Q.value = 0.5;
+    this.worldGain = ctx.createGain();
+    this.worldLP.connect(this.worldGain).connect(this.master);
     this.bus = {};
-    for (const k of ['sfx', 'music', 'amb', 'voice', 'ui']) {
+    for (const k of ['sfx', 'music', 'amb', 'voice', 'ui', 'self']) {
       const g = ctx.createGain();
-      g.connect(this.master);
+      g.connect(k === 'sfx' || k === 'amb' ? this.worldLP : this.master);
       this.bus[k] = g;
     }
     // reverb
@@ -38,7 +48,8 @@ export class AudioEngine {
     this.reverb.buffer = this._impulse(1.7, 2.6);
     this.reverbOut = ctx.createGain();
     this.reverbOut.gain.value = 0.55;
-    this.reverb.connect(this.reverbOut).connect(this.master);
+    this.reverb.connect(this.reverbOut).connect(this.worldLP);
+    this.setReduceLoud(this.reduceLoud);
     this.bank = buildBank(ctx);
     this.applyVolumes();
     this.ready = true;
@@ -70,6 +81,7 @@ export class AudioEngine {
     this.bus.amb.gain.setTargetAtTime(this.vol.amb, t, 0.05);
     this.bus.voice.gain.setTargetAtTime(this.vol.voice, t, 0.05);
     this.bus.ui.gain.setTargetAtTime(Math.min(1, this.vol.sfx + 0.2), t, 0.05);
+    this.bus.self.gain.setTargetAtTime(this.vol.sfx, t, 0.05);
   }
 
   get now() { return this.ctx ? this.ctx.currentTime : 0; }
@@ -110,8 +122,26 @@ export class AudioEngine {
    * Play a one-shot.
    * opts: { pos, gain, rate, bus, reverb, detune, delay, ref, rolloff, variant, lowpass }
    */
+  // Hiding: muffle the world (k 0..1), as if through a wardrobe door or under a mattress.
+  setMuffle(k) {
+    if (!this.ready) return;
+    const t = this.ctx.currentTime;
+    this.worldLP.frequency.setTargetAtTime(20000 * Math.pow(700 / 20000, k), t, 0.25);
+    this.worldGain.gain.setTargetAtTime(1 - 0.35 * k, t, 0.25);
+  }
+
+  // "Reduce sudden loud sounds": the stings and slams play quieter and duller, and the master
+  // compressor becomes a firm limiter.
+  setReduceLoud(on) {
+    this.reduceLoud = !!on;
+    if (!this.comp) return;
+    const c = this.comp;
+    c.threshold.value = on ? -24 : -10; c.ratio.value = on ? 12 : 4; c.knee.value = on ? 4 : 8;
+  }
+
   play(name, opts = {}) {
     if (!this.ready) return null;
+    if (this.reduceLoud && LOUD.has(name)) opts = { ...opts, gain: (opts.gain ?? 1) * 0.4, lowpass: Math.min(opts.lowpass || 20000, 2800) };
     const list = this.bank[name];
     if (!list) return null;
     const ctx = this.ctx;

@@ -171,6 +171,7 @@ export class UI {
   </div>
 </section>
 
+<div id="hideview"></div>
 <div id="hud">
   <div id="crosshair"></div>
   <div id="prompt"></div>
@@ -355,6 +356,8 @@ export class UI {
     const pct = (v) => Math.round(v * 100) + '%';
     grid.innerHTML = `
       <section>
+        <span class="label">Game</span>
+        ${choice('difficulty', 'Difficulty', [['story', 'Story'], ['normal', 'Normal'], ['hard', 'Hard']], 'Story is gentler, Hard is harsher')}
         <span class="label">Controls</span>
         ${slider('sensitivity', 'Mouse sensitivity', 0.2, 3, 0.05, (v) => (+v).toFixed(2))}
         ${choice('invertY', 'Invert vertical look', [[false, 'Off'], [true, 'On']])}
@@ -378,6 +381,7 @@ export class UI {
         ${choice('subtitles', 'Subtitles', [[true, 'On'], [false, 'Off']])}
         ${choice('subSize', 'Subtitle size', [['normal', 'Normal'], ['large', 'Large']])}
         ${choice('reduceFlash', 'Reduce flashing', [[false, 'Off'], [true, 'On']], 'Softer lightning, red flashes and shake')}
+        ${choice('reduceLoud', 'Reduce sudden loud sounds', [[false, 'Off'], [true, 'On']], 'Quieter, softer jumpscares and stings')}
         <div class="reset"><button class="text-btn" id="settings-reset">Reset to defaults</button></div>
 
       </section>`;
@@ -495,6 +499,12 @@ export class UI {
 
   // ------------------------------------------------------------ HUD
   hud(on) { this.show('hud', on); }
+  // hiding: louvred slats or the underside of the bed across the whole view (kind 'slats' | 'under' | null)
+  hideView(kind) {
+    const v = this.el('hideview');
+    v.classList.toggle('on', !!kind);
+    if (kind) { v.classList.toggle('slats', kind === 'slats'); v.classList.toggle('under', kind === 'under'); }
+  }
   // carried items, right side of the HUD; items not seen before get a short highlight
   inventory(items) {
     const box = this.el('inventory'), list = this.el('inv-list');

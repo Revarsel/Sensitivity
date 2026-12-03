@@ -240,6 +240,44 @@ export function buildBank(ctx) {
     for (let i = 0; i < 3; i++) D.mix(x, D.env(D.biquad(D.white(Math.floor(0.12 * SR), r), 'bp', 2200 + r() * 600, 1.5), 0.04, 0.03), 0.6, i * 0.18);
     put('hush_sniff', D.normalize(x, 0.5));
   }
+  for (let v = 0; v < 2; v++) {
+    // behind the basement door: something heavy and wet dragged across the cellar floor
+    const r = R();
+    const sec = 3.2;
+    const x = D.buf(sec);
+    const scrape = D.biquad(D.brown(x.length, r), 'bp', 170 + v * 40, 1.2);
+    for (let i = 0; i < x.length; i++) {
+      const t = i / SR;
+      x[i] = scrape[i] * Math.pow(Math.sin(Math.PI * t / sec), 1.5) * (0.65 + 0.35 * Math.sin(t * (6 + v * 2.5)));
+    }
+    for (let i = 0; i < 7; i++) {
+      const s = D.biquad(D.white(Math.floor(0.09 * SR), r), 'bp', 240 + r() * 520, 4);
+      D.env(s, 0.004, 0.03);
+      D.mix(x, s, 0.35, 0.3 + r() * 2.5);
+    }
+    put('drag', D.normalize(x, 0.7));
+  }
+  {
+    // children far below, singing the lullaby slightly out of time with each other
+    const r = R();
+    const sec = 4.3;
+    const x = D.buf(sec);
+    const notes = [69, 74, 77, 76, 74, 69, 74];
+    for (let v = 0; v < 3; v++) {
+      const lag = v * 0.07 + r() * 0.05, det = 1 + (r() - 0.5) * 0.03;
+      notes.forEach((m, k) => {
+        const f = 440 * Math.pow(2, (m - 69) / 12) * det, dur = 0.5;
+        const o = D.osc(dur, (t) => f * (1 + 0.012 * Math.sin(t * 2 * Math.PI * 5.5)), (t) => Math.min(1, t / 0.06) * Math.min(1, (dur - t) / 0.12), 'tri');
+        D.mix(x, o, 0.3, 0.15 + k * 0.52 + lag);
+      });
+    }
+    const y = D.buf(sec);
+    D.mix(y, D.biquad(x.slice(), 'bp', 850, 1.6), 1); // an "ah" vowel
+    D.mix(y, D.biquad(x.slice(), 'bp', 1250, 2.5), 0.6);
+    const z = D.biquad(y, 'lp', 1500);
+    D.mix(z, D.biquad(D.white(z.length, r), 'lp', 400), 0.03);
+    put('kids_far', D.normalize(D.fadeOut(z, 0.8), 0.5));
+  }
   {
     // the jump scare
     const r = R();

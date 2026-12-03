@@ -95,19 +95,32 @@ export class MrHush {
   }
 
   // ---------------------------------------------------------------- hearing
+  // [one loud noise, noise added up] needed to wake him from the chair (stir pose = sleepNoise / total)
+  wakeLimits() {
+    const early = !this.g.chapter?.flags?.keyFound;
+    const d = this.g.diff?.wake ?? 1; // difficulty
+    return early ? [0.8 * d, 2.8 * d] : [0.45 * d, 1.4 * d];
+  }
+
   hear(o) {
     if (!this.enabled || o.source === 'hush' || o.source === 'world' || o.silent) return;
     if (this.state === 'dormant' && this.wakeable) {
       // asleep in the chair: he only stirs for loud noise, but noise adds up
       const f = this.g.house.field;
-      const r = o.radius * this.hearMul * 0.85;
+      const r = o.radius * this.hearMul * 0.85 * (this.g.diff?.hear ?? 1);
       if (Math.hypot(o.x - this.x, o.z - this.z) > r) return; // the path is never shorter than a straight line
       const dd = f.sample(f.compute(o.x, o.z, 1, r + 0.5), this.x, this.z);
       const k = 1 - dd / r;
       if (k > 0) {
         this.lookTarget = Math.atan2(o.x - this.x, o.z - this.z) - this.heading;
         this.sleepNoise = (this.sleepNoise || 0) + k;
-        if (k > 0.45 || this.sleepNoise > 1.4) {
+        // before you have the key (the first minutes, still learning to sneak) he sleeps much deeper
+        const [single, total] = this.wakeLimits();
+        if (this.sleepNoise > total * 0.45 && !this.g.stirHintShown) {
+          this.g.stirHintShown = true;
+          this.g.ui.hint('Too loud. He\u2019s stirring. Creep, and don\u2019t knock near him.', 5000, true);
+        }
+        if (k > single || this.sleepNoise > total) {
           this.sleepNoise = 0;
           this.voice.start();
           this.voice.cut();
@@ -130,7 +143,7 @@ export class MrHush {
     // after a check came up empty he gives up on this spot: quiet sounds from a hiding player don't pull him back
     if (this.leaving() && o.soft && o.source === 'player' && this.g.player.hidden) return;
     const field = this.g.house.field;
-    const reach = o.radius * this.hearMul;
+    const reach = o.radius * this.hearMul * (this.g.diff?.hear ?? 1);
     if (Math.hypot(o.x - this.x, o.z - this.z) > reach) return; // too far even in a straight line
     const dist = field.sample(field.compute(o.x, o.z, 1, reach + 0.5), this.x, this.z);
     if (dist > reach) return;
@@ -419,7 +432,7 @@ export class MrHush {
     P.look += (lt - P.look) * Math.min(1, dt * (3 + this.alert * 12));
     P.sniff = Math.max(0, P.sniff - dt * 1.4);
     // asleep: the head lifts as noise builds toward waking him (a visible warning)
-    const stirT = this.state === 'dormant' && this.wakeable ? Math.min(1, (this.sleepNoise || 0) / 1.4) : 0;
+    const stirT = this.state === 'dormant' && this.wakeable ? Math.min(1, (this.sleepNoise || 0) / this.wakeLimits()[1]) : 0;
     P.stir += (stirT - P.stir) * Math.min(1, dt * 2);
     if (this.state !== 'search' && this.state !== 'dormant') this.lookTarget *= Math.exp(-dt * 1.2);
 

@@ -15,12 +15,12 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
 | 2 | ~~The bottom of the screen is overcrowded~~ **Done**: HUD lanes, duplicate breath text removed | Clarity | M |
 | 3 | ~~Deaths don't say *why* you died~~ **Done**: "What gave you away" line | Clarity / fairness | M |
 | 4 | ~~Nothing teaches that evidence lights up when a sound reaches it~~ **Done**: chime + first-time hint | Clarity | S |
-| 5 | You can wake him in the first minute, before the game has taught stealth | Onboarding | S |
-| 6 | One key (L) does two opposite things in the holdout | Clarity | S |
+| 5 | ~~You can wake him in the first minute, before the game has taught stealth~~ **Done**: he sleeps far deeper until you have the key, and a hint warns when he stirs | Onboarding | S |
+| 6 | ~~One key (L) does two opposite things in the holdout~~ **Done**: the music box has its own key (M) | Clarity | S |
 | 7 | ~~The first window attack is very punishing for a first-timer~~ **Done**: first visit gets a louder tap, a spoken cue and 4 s | Difficulty | S |
 | 8 | ~~Dawn is an anticlimax: the room barely brightens~~ **Done**: 7 s sunrise, warm light through the window | Payoff | M |
 | 9 | ~~The main menu's background is pure black~~ **Done**: a faint red breathing pulse outlines him in his chair | First impression | S |
-| 10 | No difficulty setting | Accessibility | M |
+| 10 | ~~No difficulty setting~~ **Done**: Story / Normal / Hard | Accessibility | M |
 
 ---
 
@@ -63,20 +63,20 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
    - Ellis whispering a hint if no progress is made for ~90 s ("Her room was at the end of the hall").
 
    The note on her door helps, once you're there. (S–M)
-10. **L means two things in the holdout:** with the monitor up it lures him *away*; with it down it plays the music box that draws him *in*.
+10. **[Done] L means two things in the holdout:** with the monitor up it lures him *away*; with it down it plays the music box that draws him *in*.
     *Fix:* give the music box its own key (e.g. M, rebindable), and show both on the pause controls list. (S)
 11. **[Done] The door-fight bars are hard to read:** the danger gap bar is a 3 px line under the key. (Now: the whole key sequence in order, a 6 px bar with a caption, and fewer presses.)
     *Fix:* a thicker bar, or show the door's opening as an arc or meter around the key; flash red as it nears breaking. (S)
 12. **[Partly done] Thimble's state is hard to judge when you're looking elsewhere.** The heartbeat thud is the only cue. (Now his moonlit shadow is on the wall in front of the seat, behind the baby monitor, so it's in view whenever you aren't watching the door or window.)
     *Fix:* keep the thud, but also let his red pulses reach the edge of your view (a faint red flicker at the screen edge on his side). Make the shadow catch the nightlight too, not only his own beats. (S–M)
-13. **Hiding doesn't feel like hiding.** Inside the wardrobe the slats only frame part of the view.
+13. **[Done] Hiding doesn't feel like hiding.** Inside the wardrobe the slats only frame part of the view.
     *Fix:* a slat mask over the whole view, muffled audio (a low-pass on the master bus while hidden), your own breathing louder, and a tighter vignette. (M)
-14. **Waking him on the first minute.** A knock in the living room, or near his chair, can wake him before the player has picked up the key or learned to sneak, which is a likely early death and a frustrated first impression.
+14. **[Done] Waking him on the first minute.** A knock in the living room, or near his chair, can wake him before the player has picked up the key or learned to sneak, which is a likely early death and a frustrated first impression.
     *Fix:* before the key, raise his wake threshold. When he stirs (his head lifts), show a one-time hint ("Too loud. He's stirring."). (S)
 
 ## 3. Gameplay and pacing
 
-15. **No difficulty setting.** Friends who aren't horror veterans will hit walls (the 5 AM door needed ~3 correct presses a second, now ~2.2 with the sequence shown and 9 keys; the window gives 1.75 s).
+15. **[Done] No difficulty setting.** Friends who aren't horror veterans will hit walls (the 5 AM door needed ~3 correct presses a second, now ~2.2 with the sequence shown and 9 keys; the window gives 1.75 s).
     *Fix:* Story / Normal / Hard. These would scale his hearing radius, holdout timings (react time, door push, Thimble's rise), the re-catch window, and breath capacity. (M)
 16. **[Done] Window difficulty spike.** A faint tap is the only warning and the first visit already gives just 2.5 s.
     *Fix:* make the *first* window visit each night slower (4 s), with a clearer tell (wet hand smear, a louder first tap, June's voice starting before he arrives). (S)
@@ -114,8 +114,8 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
 29. **The mix hasn't been checked by human ears.** Everything is procedural and positioned with HRTF (good for headphones), but the relative loudness of footsteps, the humming, jumpscares and ambience needs a listening pass. Watch especially for very loud spikes. (M)
 30. **Tapes have no voices.** Subtitles over hiss work, but a filtered, wordless "voice texture" (formant-shaped noise following the subtitle rhythm) would sell them without recording anyone. Real voice acting would be better still (already on the "later" list). (M)
 31. **Evidence and story stingers.** A soft chime when an item lights up, a distinct sting when you collect a tape, a low swell when an objective changes. These help clarity too (#8). (S)
-32. **Hiding needs its own soundscape:** muffled world, louder heartbeat and breath (see #13). (S)
-33. **"Reduce sudden loud sounds" option.** A compressor or limiter on the jumpscare and death sting for players who need it, next to *Reduce flashing*. (S)
+32. **[Done] Hiding needs its own soundscape:** muffled world, louder heartbeat and breath (see #13). (S)
+33. **[Done] "Reduce sudden loud sounds" option.** A compressor or limiter on the jumpscare and death sting for players who need it, next to *Reduce flashing*. (S)
 34. **Room tone.** Rooms sound alike. Give each a quiet bed:
     - the kitchen fridge's dead hum (the power is out, so maybe nothing, which is a choice);
     - the bathroom drip and pipe groans;
@@ -134,10 +134,10 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
 
 ## 7. Story and theme fit
 
-39. **Ellis's gender is inconsistent.** The in-game texts call Ellis "he" (Diane's journal, Halloway's tapes), while the README and posts say "sibling". Pick one and use it everywhere (`docs/LORE.md` follows the game: he). (S)
+39. **[Done] Ellis's gender is inconsistent.** (Now "brother" everywhere.) The in-game texts call Ellis "he" (Diane's journal, Halloway's tapes), while the README and posts say "sibling". Pick one and use it everywhere (`docs/LORE.md` follows the game: he). (S)
 40. **Halloway is only a voice.** Seed him visually: a Cradle business card, his name on the orientation tape label, a photo of him at the St. Agnes ribbon-cutting in the clipping. (S)
 41. **The music-box lullaby question** is a great hook (Diane says she made the song up; the toys play it). Pay it off with a Chapter 1 hint, e.g. a music box with Diane's handwriting on the score. (S)
-42. **The basement door** is a note on a wall. Make it a real locked door with sounds behind it (wet dragging, distant children) to set up Chapter 2. (S–M)
+42. **[Done] The basement door** is a note on a wall. (Now boarded, with dragging and children singing below, and it knocks back.) Make it a real locked door with sounds behind it (wet dragging, distant children) to set up Chapter 2. (S–M)
 
 ---
 

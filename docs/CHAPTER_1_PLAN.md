@@ -18,7 +18,7 @@
 **October 2011.** Fifteen years ago, six-year-old **June Marsh** disappeared from her bedroom. So did her
 Hushaby, a plush bedtime companion made by **Cradle & Co.**, sold as *"the toy that's sensitive to your child."*
 
-Her older sibling **Ellis** is now an adult. Their mother **Diane** lived alone in the house until she died last
+Her older brother **Ellis** is now an adult. Their mother **Diane** lived alone in the house until she died last
 winter. The house has stood empty since.
 
 One night a cassette arrives with no return address. On it is June's voice:
@@ -146,7 +146,7 @@ The player sits on the floor of June's room. They can look around but can't walk
 | **Talk-back lullaby** (L on the monitor) | Plays a lullaby through that room's monitor and lures him there | 15% battery; shares a 10 s wait with the music box. Doesn't work if he's already at a threshold. |
 | **Bedroom door** (W A S D, prompted) | The door starts closed. After a warning he forces it open; push back by pressing the keys shown, in order (7, 8 and 9 keys at 3, 4 and 5 AM). Win and it slams shut while he bangs on it, then leaves. | Wrong keys let him in further. Harder each hour. |
 | **Window shutters** (look + hold mouse) | He comes to the window unlit, with only a faint sound: knock (Q) to light the glass and see him. About 2 seconds to get the shutters shut, then hold them while he tries them; then he knocks on them before leaving | You can't use the monitor while holding |
-| **June's music box** (L, monitor down) | Calms **Thimble**, the porcelain doll in the rocking chair | It is Mr. Hush's song: it brings him to June's door or window. 6% battery; shares the lullaby's wait |
+| **June's music box** (M) | Calms **Thimble**, the porcelain doll in the rocking chair | It is Mr. Hush's song: it brings him to June's door or window. 6% battery; shares the lullaby's wait |
 
 **Thimble.** Cradle & Co.'s porcelain rocking companion, sold with the Hushaby. His chair sits in front of June's north window, behind the holdout seat and just out of sight. At 3:00 it has turned to face you. He grows restless when nobody sings: the moonlight throws his shadow onto the wall behind the baby monitor, and it grows toward the ceiling, the chair rocks harder, and a slow heartbeat thud from the chair speeds up (each beat makes the moonlight throb red). If he gets too big, he comes for you.
 

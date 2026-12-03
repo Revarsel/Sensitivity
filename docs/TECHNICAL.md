@@ -96,7 +96,7 @@ Other visual pieces:
 - **Breath (Space):** within 4.5 m of Mr. Hush your breathing is audible to him. Hold it (about 6.5 s, or 12 s while hidden). Running out makes you gasp, which he hears, and your vision tunnels as you near passing out.
 - **Interact** is the left mouse button by default (rebindable, also to a keyboard key). Mouse buttons are bindable like keys (`Mouse0/1/2`) and only count while the mouse is captured, so menu clicks never reach the game. Old saves still on E are moved to the click once.
 - **Doors:** tap interact to open fast and loud, or hold it to open slowly and quietly.
-- **Hiding:** wardrobe, linen closet, under the bed. The camera glides in and out instead of teleporting. Only your breathing gives you away: hold your breath while he checks and he leaves, even if he saw you get in (then he looks longer). Breathing near him sends him straight to your spot to check it.
+- **Hiding:** wardrobe, linen closet, under the bed. The camera glides in and out instead of teleporting. Inside, the whole view is seen through the louvres (or from under the mattress) with a tight vignette, the house goes muffled (a low-pass filter on the world's sound), and you hear your own breathing and heartbeat up close; the heartbeat races as he comes near. Only your breathing gives you away: hold your breath while he checks and he leaves, even if he saw you get in (then he looks longer). Breathing near him sends him straight to your spot to check it.
 - **Throwing:** pick up bottles and blocks and throw them as decoys. A throw only counts if the mouse press started during play, so clicking a menu button never throws. Clicking while aiming at something usable interacts instead of throwing, so you can open a door with a bottle in hand.
 - **Camera:** head bob (optional), a lean when strafing, fear sway, shake (position jitter plus a little random tilt; reduced to 30% by the *Reduce flashing* setting), and a "forced look" for grabs and cutscenes. Shake hits 1.6 at a jumpscare, and every tap while struggling shakes the view again.
 
@@ -125,6 +125,7 @@ Other visual pieces:
 - **Music-box lullaby:** played note by note from a melody table, with optional radio filtering (the monitor's talk-back) and wobble.
 - **Mr. Hush's voice:** a positional hummed lullaby that cuts off when he hears something.
 - **Heartbeat** speeds up with fear.
+- **The basement:** behind the nailed door, something wet drags across the cellar and children sing the lullaby far below. Try the door and something knocks back.
 
 ### How Mr. Hush hears
 - Every `game.sound` from the player or from objects reaches him through the same grid, with closed doors adding a muffling cost.
@@ -176,7 +177,8 @@ A FNAF-style finale in June's room. You sit; you can look around but can't walk.
 - **Battery and the shared wait:** the lure lullaby and Thimble's music box share one 10-second wait, and both use the monitor battery (15% and 6%), so neither can be spammed. Battery and the wait are shown under the clock.
 - **The door:** it starts closed. After a warning (sniffing, scratching, the handle) he forces it. The camera turns to the door and **the whole key sequence (W/A/S/D) is shown in order**, so you can read ahead: 7 keys at 3 AM, 8 at 4 AM, 9 at 5 AM. The right key pushes the door back, a wrong one lets him in further; a thick red bar shows how far open it is. Win and the door slams; he bangs on it 3–5 times and leaves. Bot-tuned: you need about 1.4, 1.8 and 2.2 correct presses a second at 3, 4 and 5 AM. He stands 1.3 m back from the door: during the fight one arm comes through the gap (only as far as the gap allows) while the other presses on the wall, and when he bangs his claws land on the door's surface. All of this was measured against the door and wall so nothing clips.
 - **The window:** he is never lit out there: his steps outside June's window make no light, and when he arrives the only cue is a soft sniff and a fingernail on the glass. **Any sound you make that reaches the window lights the glass** (a soft white glow just outside it), so knock (Q, while seated) to see whether he's there. You have 2.5 s (1.75 s by 5 AM) to look at it and hold the mouse to shut the shutters, and you must keep holding for 2.4 s while he tries them. Then the shutters stay latched while he knocks on them 3–5 times, trying to get in, before he leaves. If he breaks in, he stays outside and one arm comes through the broken pane before he grabs you. His first visit each night is gentler: a louder tap, June calling "Ellis… I'm at the window.", and 4 s to react.
-- **Thimble:** his rocking chair is behind you in front of June's north window, just past where you can turn. You watch him on the wall in front of you instead: the moonlight from that window throws **his shadow onto the wall behind the baby monitor**, and it grows with his agitation until it reaches the ceiling. A slow heartbeat thud speeds up, and on each beat the moonlight throbs red. **L with the monitor down** winds June's music box to calm him, but it's Mr. Hush's song: it brings him to June's door or window (at random). When Thimble comes for you, the camera whips round to his chair.
+- **Music box (M):** its own key now (it used to share L with the lure, which did the opposite thing).
+- **Thimble:** his rocking chair is behind you in front of June's north window, just past where you can turn. You watch him on the wall in front of you instead: the moonlight from that window throws **his shadow onto the wall behind the baby monitor**, and it grows with his agitation until it reaches the ceiling. A slow heartbeat thud speeds up, and on each beat the moonlight throbs red. **M** winds June's music box to calm him, but it's Mr. Hush's song: it brings him to June's door or window (at random). When Thimble comes for you, the camera whips round to his chair.
 - **Dawn:** he walks back to his chair while the room warms through a 7-second sunrise; birds start, and the last tape is in the monitor.
 
 In a full-night bot test, a player pressing 2.2 keys a second and winding the music box at 65% agitation survives with about 2 door attacks, 2–3 window visits and 4–5 winds, finishing with 20–70% battery depending on how much they use the monitor. At 1.8 presses a second the 5 AM door wins.
@@ -240,6 +242,8 @@ In a full-night bot test, a player pressing 2.2 keys a second and winding the mu
   - four volume sliders;
   - subtitles and their size;
   - reduce flashing;
+  - reduce sudden loud sounds (jumpscares and stings play quieter and duller, and a limiter catches peaks);
+  - difficulty: Story, Normal or Hard (his hearing, how easily he wakes, breath, the re-catch window, the struggle, and the holdout's window time, door push and Thimble's restlessness).
   - reset to defaults.
 - **Pause:** Esc pauses and Esc resumes. Browsers only re-capture the mouse after a click, so "Click to continue" holds the game until you click. Switching tabs pauses and silences the game.
 

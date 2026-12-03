@@ -33,13 +33,15 @@ Use a desktop browser with WebGL2 (Chrome, Edge, Firefox or Safari 16+). Headpho
 | A / D, mashed | Break free when grabbed |
 | Esc | Pause, and Esc again to resume |
 
+Settings also has a **difficulty** (Story, Normal, Hard) and accessibility options (subtitles, reduce flashing, reduce sudden loud sounds).
+
 All keys can be rebound in **Settings → Controls**, including interact (set it back to E if you prefer). Mouse buttons can be bound too.
 
-**Holdout (3:00 AM to 6:00 AM):** if anything gets in, you die. Space raises the baby monitor; 1, 2 and 3 switch rooms, and L plays a lullaby through that room's speaker to lure him there. When he forces June's door, **push back by pressing the keys shown, in order (W A S D)**. The window stays dark: **knock (Q) to light it up** and see if he's out there, and when he comes, look at it and **hold the mouse button** to keep the shutters shut. And Thimble, the doll in the rocking chair behind you, must be sung to: watch his shadow grow on the wall in front of you, and press L with the monitor down to wind the music box. But Mr. Hush knows that song too, and the lullaby and the music box share one wait and the monitor's battery.
+**Holdout (3:00 AM to 6:00 AM):** if anything gets in, you die. Space raises the baby monitor; 1, 2 and 3 switch rooms, and L plays a lullaby through that room's speaker to lure him there. When he forces June's door, **push back by pressing the keys shown, in order (W A S D)**. The window stays dark: **knock (Q) to light it up** and see if he's out there, and when he comes, look at it and **hold the mouse button** to keep the shutters shut. And Thimble, the doll in the rocking chair behind you, must be sung to: watch his shadow grow on the wall in front of you, and press M to wind the music box. But Mr. Hush knows that song too, and the lullaby and the music box share one wait and the monitor's battery.
 
 ## The story so far
 
-Fifteen years ago, six-year-old June Marsh vanished from her bedroom, along with her *Hushaby*, a plush bedtime companion made by Cradle & Co., "the toy that's sensitive to your child." Her older sibling Ellis has come home after a cassette arrived in the mail with June's voice on it. Mr. Hush, her bear, is waiting in Mom's armchair. He is much bigger now.
+Fifteen years ago, six-year-old June Marsh vanished from her bedroom, along with her *Hushaby*, a plush bedtime companion made by Cradle & Co., "the toy that's sensitive to your child." Her older brother Ellis has come home after a cassette arrived in the mail with June's voice on it. Mr. Hush, her bear, is waiting in Mom's armchair. He is much bigger now.
 
 The whole story, from Chapter 1 to the planned finale, is in [`docs/LORE.md`](docs/LORE.md). The full design for Chapter 1 is in [`docs/CHAPTER_1_PLAN.md`](docs/CHAPTER_1_PLAN.md), and how the game works under the hood is in [`docs/TECHNICAL.md`](docs/TECHNICAL.md).
 

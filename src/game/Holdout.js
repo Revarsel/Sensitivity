@@ -161,7 +161,11 @@ export class Holdout {
     if (this.monStatic) { this.monStatic.stop(0.1); this.monStatic = null; }
   }
 
-  get params() { return PARAMS[Math.min(2, this.hour)]; }
+  // this hour's numbers, scaled by the difficulty setting
+  get params() {
+    const p = PARAMS[Math.min(2, this.hour)], d = this.g.diff;
+    return { ...p, react: p.react * d.react, push: p.push * d.push, rise: p.rise * d.rise };
+  }
 
   feedCamera() { return this.cams[this.channel].cam; }
 
@@ -216,7 +220,7 @@ export class Holdout {
     }
 
     // ---- music box for Thimble (monitor down); a knock, to light the window
-    if (!this.monitorUp && input.actHit('lullaby')) this.singToThimble();
+    if (input.actHit('musicbox')) this.singToThimble(); // its own key: works with the monitor up or down
     if (!this.monitorUp && input.actHit('knock')) g.knock();
 
     // ---- holding the shutters (monitor must be down)
@@ -236,7 +240,7 @@ export class Holdout {
     if (!this.monitorUp) {
       if (this.holding === 'window') g.ui.setPrompt('Mouse', 'Holding the shutters');
       else if (dYaw(this.windowYaw) < 0.4) g.ui.setPrompt('Hold mouse', 'Hold the shutters closed', `<kbd>${input.label('knock')}</kbd>Knock to see out`);
-      else if (dYaw(this.shadowYaw) < 0.42) g.ui.setPrompt(input.label('lullaby'), this.thimble.singing ? 'The music box is playing' : this.songCool > 0 ? 'Wait for the music box' : 'Wind Thimble’s music box', 'He will hear it');
+      else if (dYaw(this.shadowYaw) < 0.42) g.ui.setPrompt(input.label('musicbox'), this.thimble.singing ? 'The music box is playing' : this.songCool > 0 ? 'Wait for the music box' : 'Wind Thimble’s music box', 'He will hear it');
       // (not while the opening hint already says it)
       else if (this.time > 11.5) g.ui.setPrompt(input.label('monitor'), 'Raise the baby monitor');
       else g.ui.setPrompt(null);
@@ -505,7 +509,7 @@ export class Holdout {
     this.mode = 'atWindow';
     this.windowPhase = 'react';
     // short on purpose, except the first visit of the night (you're still learning the room)
-    this.timer = this.windowSeen ? this.params.react : Math.max(FIRST_WINDOW_REACT, this.params.react);
+    this.timer = this.windowSeen ? this.params.react : Math.max(FIRST_WINDOW_REACT * this.g.diff.react, this.params.react);
     this.windowSeen = true;
     this.cueT = 0.5;
     h.voice.cut();

@@ -101,7 +101,7 @@ Text on black, then **June's tape**: *"Ellis? Is it recording? ... It's too loud
 7. **The holdout, 3:00 to 6:00 AM.** Ellis sits on June's floor with the baby monitor (night-vision feeds of the hallway, living room and kitchen, and a talk-back that plays the lullaby in another room to lure him away). Thimble's chair has turned to face him. Mr. Hush tries the bedroom door, which Ellis has to fight shut, and taps at the window in June's voice (*"Let me in, Ellis."*). Meanwhile Thimble needs his song, and the song brings Mr. Hush. If anything gets in, it's over.
 8. **Dawn.** The clock chimes six and grey light fills the room. Mr. Hush walks back to his chair. In the monitor's battery compartment is Halloway's last tape, **"Ellis"**: *"Your sister is alive. The house was only the ear. The rest of it is under St. Agnes. Go through the cellar. Follow the drain. Walk softly. And Ellis, I'm sorry. I'm the one who taught it your name."*
 
-The note on the basement door already said where this goes: *"The cellar connects to the old storm drain. It goes all the way to the hospital. I heard children."*
+The note on the basement door already said where this goes: *"The cellar connects to the old storm drain. It goes all the way to the hospital. I heard children."* The door is nailed shut from the house side. Standing by it, Ellis hears something wet being dragged across the cellar floor, and children far below singing June's lullaby, a little out of time with each other. If he tries the door, something on the other side knocks back three times.
 
 **Evidence in Chapter 1** (17 pieces):
 

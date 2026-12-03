@@ -359,6 +359,9 @@ export class House {
     at(12.4, 9.45, 0, () => P.chair(b, M));
     at(12.6, 11.4, 0.3, () => P.chair(b, M, true));
     b.at(12.4, 0, 10.2, 0, () => P.ceilingLamp(b, M));
+    // the basement door is nailed shut from this side: two boards across it
+    b.boxC(M.darkWood, 17 - T / 2 - 0.03, 1.08, 8.5, 0.035, 0.13, 1.18, 0.28, 0, 0); // below the note
+    b.boxC(M.darkWood, 17 - T / 2 - 0.03, 0.62, 8.5, 0.035, 0.13, 1.18, -0.2, 0, 0);
     // gore: drag trail from the basement door
     this.decal(M.bloodTrail, 16.0, 0.004, 8.6, 1.8, 0.9, 'floor', 0.2);
     this.decal(M.bloodHand, 17 - T / 2 - 0.015, 0.75, 9.3, 0.6, 0.6, 'wallW');

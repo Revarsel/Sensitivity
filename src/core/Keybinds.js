@@ -14,7 +14,8 @@ export const ACTIONS = [
   { id: 'evidence', name: 'Evidence', group: 'explore', def: 'Tab' },
   { id: 'transcript', name: 'Document transcript', group: 'explore', def: 'KeyT' },
   { id: 'monitor', name: 'Baby monitor', group: 'holdout', def: 'Space' },
-  { id: 'lullaby', name: 'Lullaby lure', group: 'holdout', def: 'KeyL' },
+  { id: 'lullaby', name: 'Lullaby lure (monitor)', group: 'holdout', def: 'KeyL' },
+  { id: 'musicbox', name: 'Thimble\u2019s music box', group: 'holdout', def: 'KeyM' },
 ];
 
 export function defaultBinds() {

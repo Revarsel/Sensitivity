@@ -16,11 +16,10 @@ import { Throwables } from '../game/Throwables.js';
 import { Chapter1 } from '../game/Chapter1.js';
 import { Holdout } from '../game/Holdout.js';
 import { TAPES, LORE_ORDER, OBJECTIVES, CHECKPOINTS } from '../game/Lore.js';
-import { loadSettings, saveSettings, loadSave, writeSave, QUALITY, VOLUME_SCALE, DEFAULTS } from './Settings.js';
+import { loadSettings, saveSettings, loadSave, writeSave, QUALITY, VOLUME_SCALE, DEFAULTS, DIFFICULTY } from './Settings.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // seconds after breaking free during which a second grab is fatal (he is stunned for the first 2)
-const RECATCH_WINDOW = 45;
 // Breaking free when he grabs you: STRUGGLE_TIME seconds; each correct tap adds STRUGGLE_TAP and
 // progress drains STRUGGLE_DRAIN per second. About 4.3 alternating taps a second escapes (it used
 // to need ~6.5 in 3.4 s, which was too much).
@@ -182,6 +181,9 @@ export class Game {
     this.applySettings();
   }
 
+  // difficulty multipliers (Settings.DIFFICULTY)
+  get diff() { return DIFFICULTY[this.settings.difficulty] || DIFFICULTY.normal; }
+
   applySettings() {
     const s = this.settings;
     this.player.creepToggle = s.creepMode === 'toggle';
@@ -197,6 +199,7 @@ export class Game {
     this.input.binds = { ...s.keybinds };
     this.ui.refreshKeys(this.input);
     this.audio.applyVolumes();
+    this.audio.setReduceLoud(s.reduceLoud);
     if (!s.showFps) this.ui.fps(null);
     this.applyScale();
   }
@@ -509,7 +512,7 @@ export class Game {
   controlsRef() {
     const L = (a) => this.input.label(a);
     if (this.state === 'holdout') {
-      return [[L('monitor'), 'Baby monitor'], ['1 2 3', 'Rooms'], [L('lullaby'), 'Lure (monitor up)'], [L('lullaby'), 'Music box (monitor down)'],
+      return [[L('monitor'), 'Baby monitor'], ['1 2 3', 'Rooms'], [L('lullaby'), 'Lure him away (monitor up)'], [L('musicbox'), 'Thimble\u2019s music box'], [L('knock'), 'Knock (light the window)'],
         [[L('forward'), L('left'), L('back'), L('right')].join(''), 'Push the door'], ['Mouse', 'Hold the shutters']];
     }
     return [
@@ -757,7 +760,7 @@ export class Game {
     this.ui.clearHint();
     this.ui.setPrompt(null);
     // you can always fight him off, unless he gets you again while you're still catching your breath
-    const canEscape = this.time - this.lastEscape > RECATCH_WINDOW;
+    const canEscape = this.time - this.lastEscape > this.diff.recatch;
     this.startStruggle(canEscape, () => {
       this.lastEscape = this.time;
       h.m.pose.jaw = 0;
@@ -812,10 +815,10 @@ export class Game {
       smell: 'You stayed right next to him too long. Blind, but he can smell you.',
       touch: 'You walked into him.',
       hidden: `You breathed while he checked your hiding spot. Hold your breath (${L('breath')}) until he leaves.`,
-      recatch: 'He caught you again too soon. After you break free, stay away from him for 45 seconds.',
+      recatch: `He caught you again too soon. After you break free, stay away from him for ${this.diff.recatch} seconds.`,
       door_fight: 'The door gave way. Press each key the moment it appears.',
       window: 'He got in through the window. When you hear a tap on the glass, look at it and hold the mouse.',
-      thimble: `Nobody sang to Thimble. Wind the music box (${L('lullaby')}, monitor down) before his shadow fills the wall.`,
+      thimble: `Nobody sang to Thimble. Wind the music box (${L('musicbox')}) before his shadow fills the wall.`,
     };
     if (c.startsWith('struggle:')) return `${T[c.slice(9)] || ''} And you didn't break free: tap ${L('left')} and ${L('right')} in turn, fast.`.trim();
     return T[c] || '';
@@ -910,7 +913,7 @@ export class Game {
     if (s.t > 0.55 && s.canEscape) {
       this.ui.struggle(true, s.p, s.next);
       if (this.input.actHit(s.next === 'A' ? 'left' : 'right')) {
-        s.p += STRUGGLE_TAP;
+        s.p += STRUGGLE_TAP * this.diff.struggle;
         s.next = s.next === 'A' ? 'D' : 'A';
         this.player.shake = Math.max(this.player.shake, 0.95); // each tap is a violent yank
         this.audio.play('hush_wet', { gain: 0.25, rate: 1.4 });
@@ -999,7 +1002,7 @@ export class Game {
     // two short hints: the monitor first, then the three threats
     const L = (k) => this.input.label(k);
     this.chapter.at(4.2, () => { if (this.state === 'holdout') this.ui.hint(`<span><kbd>${L('monitor')}</kbd>Baby monitor</span><span><kbd>1 2 3</kbd>Rooms</span><span><kbd>${L('lullaby')}</kbd>Lure him away (monitor up)</span>`, 7000); });
-    this.chapter.at(12.5, () => { if (this.state === 'holdout') this.ui.hint(`<span><kbd>${[L('forward'), L('left'), L('back'), L('right')].join('')}</kbd>Push back the door</span><span><kbd>Hold mouse</kbd>Shutters</span><span><kbd>${L('lullaby')}</kbd>Music box for Thimble</span>`, 8000); });
+    this.chapter.at(12.5, () => { if (this.state === 'holdout') this.ui.hint(`<span><kbd>${[L('forward'), L('left'), L('back'), L('right')].join('')}</kbd>Push back the door</span><span><kbd>Hold mouse</kbd>Shutters</span><span><kbd>${L('musicbox')}</kbd>Music box for Thimble</span>`, 8000); });
   }
 
   clockChime(n) {
@@ -1128,6 +1131,7 @@ export class Game {
       for (const d of this.house.doors) if (d.update(dt)) this.house.field.setDoorClosed(d.id, d.isClosed);
       if (this.struggle) this.updateStruggle(dt);
       this.updateFear(dt);
+      this.updateHiding(dt);
     }
     this.updateFX(dt);
     this.pulses.update(dt);
@@ -1171,7 +1175,7 @@ export class Game {
       }
       pl.breathHeld = holding;
       // tucked away and still, you can hold it longer (about 12 s against 6.5 s in the open)
-      pl.breath = holding ? Math.max(0, pl.breath - dt / (pl.mode === 'hide' ? 12 : 6.5)) : Math.min(1, pl.breath + dt / 3.5);
+      pl.breath = holding ? Math.max(0, pl.breath - dt / ((pl.mode === 'hide' ? 12 : 6.5) * this.diff.breath)) : Math.min(1, pl.breath + dt / 3.5);
       this.ui.breath(pl.mode === 'hide' || hushClose || holding || pl.breath < 0.98, pl.breath, holding);
       this.breathT = (this.breathT || 0) - dt;
       if (hushClose && !holding && this.breathT <= 0) {
@@ -1235,6 +1239,35 @@ export class Game {
     cam.position.set(7.35 + Math.sin(t * 0.07) * 0.15, 1.5 + Math.sin(t * 0.11) * 0.04, 11.6 + Math.sin(t * 0.05) * 0.1);
     cam.lookAt(3.2 + Math.sin(t * 0.09) * 0.1, 1.0, 10.15);
     this.player.eye.copy(cam.position);
+  }
+
+  // Hiding: the world goes muffled, slats (or the mattress) close in on the view, and your own breath
+  // and heartbeat are right there, the heartbeat racing as he comes closer.
+  updateHiding(dt) {
+    const pl = this.player;
+    const kind = this.state === 'play' && pl.mode === 'hide' && pl.hidden ? (pl.hidden.under ? 'under' : 'slats') : null;
+    if (kind !== this.hideKind) {
+      this.hideKind = kind;
+      this.audio.setMuffle(kind ? 1 : 0);
+      this.ui.hideView(kind);
+      this.hideBeatT = 0.5; this.hideBreathT = 1.4;
+    }
+    if (!kind) return;
+    const h = this.hush;
+    const near = h.state === 'dormant' ? 0 : Math.max(0, 1 - Math.hypot(h.x - pl.pos.x, h.z - pl.pos.z) / 8);
+    this.hideBeatT -= dt;
+    if (this.hideBeatT <= 0) {
+      this.hideBeatT = 60 / (66 + 84 * near);
+      this.audio.play('heart_lub', { bus: 'self', gain: 0.3 + 0.55 * near, rate: 0.5, reverb: 0 });
+      this.audio.play('heart_dub', { bus: 'self', gain: 0.22 + 0.4 * near, rate: 0.52, delay: 0.18, reverb: 0 });
+    }
+    if (pl.breathHeld) { this.hideBreathT = Math.max(this.hideBreathT, 0.6); return; }
+    this.hideBreathT -= dt;
+    if (this.hideBreathT <= 0) {
+      this.hideBreathT = 2.3 - 0.9 * near; // shallow and quick when he's close
+      this.audio.play(this.hideExhale ? 'breath_out' : 'breath_in', { bus: 'self', gain: 0.2 + 0.25 * near, rate: 1.05 + 0.15 * near, reverb: 0 });
+      this.hideExhale = !this.hideExhale;
+    }
   }
 
   updateFX(dt) {

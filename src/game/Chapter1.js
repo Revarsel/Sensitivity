@@ -7,6 +7,8 @@ import { revealMaterial, PAT } from '../render/RevealMaterial.js';
 
 const K = (k, t) => `<span><kbd>${k}</kbd>${t}</span>`;
 
+const CELLAR = { x: 17.7, y: -0.8, z: 8.5 }; // below and behind the basement door
+
 export class Chapter1 {
   constructor(game) {
     this.g = game;
@@ -76,6 +78,7 @@ export class Chapter1 {
           g.interactions.locked(d);
           if (d === H.doorJune) this.onJuneLocked();
           if (d === H.doorFront) g.ui.message('It locked behind me. It won’t move.');
+          if (d === H.doorBasement) this.onTryBasement();
         },
       });
     }
@@ -329,7 +332,7 @@ export class Chapter1 {
     this.amb.fridge = a.loop('drone', { pos: { x: 16.4, y: 1.0, z: 7.5 }, gain: 0.35, rate: 2.9, occlude: true, ref: 0.8, rolloff: 1.6 });
     a.startDrone();
     a.startBody();
-    this.nextTick = 0; this.nextDrip = 1; this.nextRock = 5; this.nextLightning = 24 + Math.random() * 20; this.nextGroan = 12; this.tvPulse = 0; this.tvHear = 2;
+    this.nextTick = 0; this.nextDrip = 1; this.nextRock = 5; this.nextLightning = 24 + Math.random() * 20; this.nextGroan = 12; this.nextCellar = 6; this.cellarAnswered = false; this.tvPulse = 0; this.tvHear = 2;
   }
 
   // ------------------------------------------------------------------ events
@@ -350,6 +353,17 @@ export class Chapter1 {
       if (!this.flags.keyFound) this.at(1.2, () => this.setObjective('find_key'));
     }
   }
+  // trying the nailed basement door: something on the other side knocks back (always the first time)
+  onTryBasement() {
+    const g = this.g;
+    if (this.cellarAnswered && Math.random() > 0.3) return;
+    const first = !this.cellarAnswered;
+    this.cellarAnswered = true;
+    for (let i = 0; i < 3; i++) g.audio.play('knock', { pos: { x: 17.3, y: 0.9, z: 8.5 }, gain: 0.7, rate: 0.72, delay: 0.9 + i * 0.75, lowpass: 1400 });
+    this.at(0.9, () => g.sound({ x: 16.9, z: 8.5, y: 0.9, radius: 2.0, strength: 0.6, color: PULSE.WORLD, source: 'world', speed: 4 }));
+    if (first) this.at(3.4, () => g.subtitle('Ellis', 'Something knocked back.', 2.6));
+  }
+
   onReadJuneNote() {
     if (!this.flags.juneNote) {
       this.flags.juneNote = true;
@@ -605,6 +619,18 @@ export class Chapter1 {
       this.nextDrip = 1.8 + Math.random() * 2.2;
       g.audio.play('drip', { pos: { x: 13.0, y: 0.95, z: 13.45 }, gain: 0.5, jitter: 0.2 });
       g.sound({ x: 13.0, z: 13.3, y: 0.95, radius: 1.3, strength: 0.45, color: PULSE.WORLD, source: 'world', speed: 5 });
+    }
+    // the basement: behind the nailed door something drags across the cellar, and children sing far
+    // below (it connects to the storm drain and the hospital: Chapter 2). A faint light under the door.
+    this.nextCellar -= dt;
+    if (this.nextCellar <= 0) {
+      const pl = g.player;
+      if (!g.holdout.active && Math.hypot(pl.pos.x - 16.6, pl.pos.z - 8.5) < 6) {
+        this.nextCellar = 10 + Math.random() * 9;
+        const kids = Math.random() < 0.4;
+        g.audio.play(kids ? 'kids_far' : 'drag', { pos: CELLAR, gain: kids ? 0.45 : 0.75, lowpass: kids ? 1300 : 900, reverb: 0.55, ref: 1, rolloff: 1 });
+        g.sound({ x: 16.85, z: 8.5, y: 0.05, radius: 1.5, strength: 0.4, color: PULSE.WORLD, source: 'world', speed: 2.5, linger: 1.4 });
+      } else this.nextCellar = 2;
     }
     // the rocking chair rocks on its own (in the holdout Thimble drives it)
     this.nextRock -= dt;
