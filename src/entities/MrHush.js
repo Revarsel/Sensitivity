@@ -4,7 +4,10 @@ import { resolveCircle } from '../core/Collision.js';
 // keep his body out of walls and furniture (a safety net: the nav grid already keeps paths clear).
 // Radii stay inside the nav margins so the two never fight. Low furniture only needs his legs' width.
 const BODY_R = 0.46, LEGS_R = 0.3, LOW_Y = 1.05;
-const DOOR_WAIT = 0.7; // seconds he waits after a door is shut on him, before shoving it open
+// A closed door on his way: he stops DOOR_STOP m short of its centre, waits, then opens it and walks on
+// once it is DOOR_PASS rad open. Casual (DOOR_WAIT s, slow swing); when hunting, or when it was just
+// shut on him, quicker (DOOR_WAIT_HUNT s, faster swing, a louder knock off the stop).
+const DOOR_STOP = 1.25, DOOR_WAIT = 1.5, DOOR_WAIT_HUNT = 1.0, DOOR_PASS = 0.95;
 // hiding-spot checks: how long he stands at the spot (longer if he heard you get in)
 const CHECK_TIME = 2.6, HEARD_CHECK = 3.6;
 const CLEARED_FOR = 30; // seconds a spot he found empty stays off his list
@@ -41,7 +44,7 @@ export class MrHush {
     this.disturbances = [];
     this.hideMemory = {};
     this.clearedAt = {}; // spot id -> time he last found it empty
-    this.doorIds = []; this.doorWait = null; // doors on his way (openDoors)
+    this.doorIds = []; this.doorWait = null; this.doorStop = null; // doors on his way (openDoors)
     this.heardEnter = null;
     this.searchFrom = null;
     this.awareness = 0;
@@ -424,6 +427,7 @@ export class MrHush {
     // full squeeze and stoop from 1 m out, starting at 2 m (he leans forward, so his head reaches the wall first)
     const sqT = P.sit > 0.05 ? 0 : 1 - Math.min(1, Math.max(0, (dDoor - 1.0) / 1.0));
     P.squeeze += (sqT - P.squeeze) * Math.min(1, dt * (sqT > P.squeeze ? 10 : 5));
+    if (this.doorWait) moveSpeed = 0; // standing at a door (openDoors)
     P.speed += (moveSpeed - P.speed) * Math.min(1, dt * 6);
     P.hunch += (((this.state === 'hunt' ? 1 : 0) + (this.nearDoorway() ? 0.9 : 0)) - P.hunch) * Math.min(1, dt * 4);
     if (this.state !== 'check') P.reach = Math.max(0, P.reach - dt * 3);
@@ -469,7 +473,7 @@ export class MrHush {
     this.lastPos.x = this.x; this.lastPos.z = this.z;
 
     this.pushOut();
-    this.openDoors();
+    this.openDoors(dt);
     this._sync(dt);
   }
 
@@ -500,36 +504,49 @@ export class MrHush {
 
   // He opens a door only when he is going through it (on his next path legs, or standing in it),
   // never one he is just walking past. The holdout scripts June's door itself.
-  // If you have just shut it in his face he stops, waits a beat, then shoves it open.
-  openDoors() {
+  // A closed door stops him DOOR_STOP m short: he waits (a sniff), opens it like anyone would, and
+  // walks on once it is open enough, so he never passes through the panel. Hunting, or shut in his
+  // face, he waits less and it swings faster with a dull knock off the stop. Nothing dramatic.
+  openDoors(dt) {
     const g = this.g, prev = this.doorWait;
     this.doorWait = null;
+    if (this.doorStop) {
+      const S = this.doorStop, d = S.d;
+      const gone = !this.doorIds.includes(d.id) || ['grab', 'stunned', 'dormant', 'scripted'].includes(this.state);
+      if (gone) this.doorStop = null;
+      else if (S.t >= 0) { // waiting to open it
+        S.t += dt;
+        if (!d.isClosed && !d.moving) this.doorStop = null; // someone else opened it
+        else if (S.t >= S.wait) {
+          S.t = -1;
+          d.setTarget(true, S.fast ? 5.2 : 2.6, this.x, this.z);
+          const c = d.center(), at = { x: c.x, y: 1.0, z: c.z };
+          g.audio.play('door_latch', { pos: at, gain: 0.7 });
+          g.audio.play(S.fast ? 'door_creak_fast' : 'door_creak_slow', { pos: { x: c.x, y: 1.2, z: c.z }, gain: S.fast ? 0.9 : 0.7 });
+          if (S.fast) g.audio.play('knock', { pos: at, gain: 0.55, rate: 0.6, delay: 0.3 }); // off the stop
+          g.sound({ x: c.x, z: c.z, radius: S.fast ? 5 : 3.8, source: 'hush', color: PULSE.HUSH, strength: S.fast ? 0.85 : 0.7 });
+          d.shutAt = null;
+        }
+        if (this.doorStop) this.doorWait = d;
+      } else if (d.angle < DOOR_PASS && d.target > d.angle) this.doorWait = d; // opening: wait until he fits
+      else this.doorStop = null;
+      if (this.doorStop || this.doorWait) return;
+    }
     for (const d of g.house.doors) {
       if (!d.hushCanOpen || !this.doorIds.includes(d.id)) continue;
       if (this.state === 'holdout' && d === g.house.doorJune) continue;
       if (d.locked && !(d.hushOnly)) continue;
       const c = d.center();
-      if (Math.hypot(c.x - this.x, c.z - this.z) >= 1.1) continue;
+      if (Math.hypot(c.x - this.x, c.z - this.z) >= DOOR_STOP) continue;
       const closing = d.moving && d.target < d.angle;
       if (closing && d.bumpAt == null) { this.doorWait = d; continue; } // being shut in front of him
       if (!d.isClosed || d.moving) continue;
-      const since = d.shutAt == null ? 1e9 : g.time - d.shutAt;
-      if (since < DOOR_WAIT) { if (prev !== d) this.sniff(0.5); this.doorWait = d; continue; }
-      if (since < 4) {
-        // shoved open: fast, loud, it bangs off the stop
-        d.setTarget(true, 6.5, this.x, this.z);
-        g.audio.play('door_slam', { pos: { x: c.x, y: 1.2, z: c.z }, gain: 1, rate: 0.8 });
-        g.audio.play('boom', { pos: { x: c.x, y: 1.2, z: c.z }, gain: 0.45 });
-        g.sound({ x: c.x, z: c.z, radius: 7, source: 'hush', color: PULSE.HUSH, strength: 1 });
-        const pl = g.player;
-        if (Math.hypot(pl.pos.x - c.x, pl.pos.z - c.z) < 3.5) pl.shake = Math.max(pl.shake, 0.4);
-      } else {
-        d.setTarget(true, 3.2, this.x, this.z);
-        g.audio.play('door_creak_fast', { pos: { x: c.x, y: 1.2, z: c.z }, gain: 1 });
-        g.audio.play('door_latch', { pos: { x: c.x, y: 1.0, z: c.z }, gain: 0.8 });
-        g.sound({ x: c.x, z: c.z, radius: 5, source: 'hush', color: PULSE.HUSH, strength: 0.9 });
-      }
-      d.shutAt = null;
+      const shutOnHim = d.shutAt != null && g.time - d.shutAt < 4;
+      const fast = this.state === 'hunt' || shutOnHim;
+      this.doorStop = { d, t: 0, wait: fast ? DOOR_WAIT_HUNT : DOOR_WAIT, fast };
+      if (prev !== d) this.sniff(0.5);
+      this.doorWait = d;
+      return;
     }
   }
 
@@ -671,7 +688,7 @@ export class MrHush {
     this.disturbances = [];
     this.hideMemory = {};
     this.clearedAt = {}; // spot id -> time he last found it empty
-    this.doorIds = []; this.doorWait = null;
+    this.doorIds = []; this.doorWait = null; this.doorStop = null;
     this.heardEnter = null;
     this.checkPhase = 0;
     this.awareness = 0;
