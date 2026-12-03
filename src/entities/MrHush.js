@@ -641,7 +641,7 @@ export class MrHush {
     const stride = STRIDE[this.state] || 1.2;
     const prev = this.phase;
     this.phase += (dist / stride) * Math.PI;
-    if (Math.floor(prev / Math.PI) !== Math.floor(this.phase / Math.PI)) {
+    if (Math.floor(prev / Math.PI) !== Math.floor(this.phase / Math.PI) && !this.silent) { // silent: slipping away in the holdout
       const hunting = this.state === 'hunt' || this.state === 'rush';
       const radius = hunting ? 6.5 : this.state === 'investigate' ? 5 : 4.2;
       const surf = this.g.house.surfaceAt(this.x, this.z);
@@ -688,7 +688,7 @@ export class MrHush {
     this.disturbances = [];
     this.hideMemory = {};
     this.clearedAt = {}; // spot id -> time he last found it empty
-    this.doorIds = []; this.doorWait = null; this.doorStop = null;
+    this.doorIds = []; this.doorWait = null; this.doorStop = null; this.silent = false;
     this.heardEnter = null;
     this.checkPhase = 0;
     this.awareness = 0;

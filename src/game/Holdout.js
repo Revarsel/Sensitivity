@@ -34,13 +34,15 @@ const CAMS = [
 ];
 
 const HOUR_SEC = 80;
-// per hour (3, 4, 5 AM). delay: warning at the door before he starts opening it.
+// per hour (3, 4, 5 AM). delay: warning at the door before he goes silent (then attacks or slips
+// away). leave: chance he slips away instead of attacking (door, or an untriggered window visit).
+// wait: seconds he waits outside the window before acting on his own (a knock that lights him starts it now).
 // fight: door push speed (gap/s) and pushes needed. react: seconds to get the shutters shut.
 // rise: Thimble's agitation per second.
 const PARAMS = [
-  { interval: 6.5, aggr: 0.45, delay: 6.2, push: 0.23, need: 7, react: 2.5, rise: 0.0105 },
-  { interval: 5.0, aggr: 0.6, delay: 5.0, push: 0.265, need: 8, react: 2.1, rise: 0.0135 },
-  { interval: 4.0, aggr: 0.76, delay: 4.0, push: 0.30, need: 9, react: 1.75, rise: 0.017 },
+  { interval: 6.5, aggr: 0.45, delay: 3.7, push: 0.23, need: 7, react: 2.0, rise: 0.0105, leave: 0.45, wait: 6 },
+  { interval: 5.0, aggr: 0.6, delay: 3.0, push: 0.265, need: 8, react: 1.7, rise: 0.0135, leave: 0.35, wait: 5 },
+  { interval: 4.0, aggr: 0.76, delay: 2.4, push: 0.30, need: 9, react: 1.4, rise: 0.017, leave: 0.25, wait: 4 },
 ];
 const FIGHT_KEYS = ['forward', 'left', 'back', 'right']; // W A S D by default (rebindable)
 const PUSH_BACK = 0.07, WRONG_KEY = 0.05, WINDOW_HOLD = 2.4;
@@ -48,7 +50,9 @@ const SONG_COOL = 10;                 // shared wait after the lure lullaby or t
 const LURE_COST = 15, MUSIC_COST = 6; // monitor battery (%) per lure lullaby / per wind of the music box
 const WIN_GLASS = { x: 17.0, y: 1.45, z: 2.5 }; // June's window (east wall)
 const BANG_REST = 0.28, BANG_HIT = 0.1; // arm reach hitting the door or the shutters: measured so the claws stop at the surface
-const FIRST_WINDOW_REACT = 4; // seconds to get the shutters shut on his first window visit each night
+const FIRST_WINDOW_REACT = 3; // seconds to get the shutters shut on his first window visit each night
+const HUSH_SILENCE = 1.2; // the door: seconds of total silence (no sound, no light) before the fight, or before he slinks off
+const QUIET_LEAVE = [3, 5.5]; // slipping away: seconds he stays silent and dark before his humming fades back in
 const WINDOW_LUNGE = 0.15; // shutters smashed → he's in your face (the grab's lunge does the rest)
 const DASH_TIME = 0.4, GRAB_REACH = 1.15; // a lost door fight: he bursts in and has you in 0.4 s
 
@@ -94,6 +98,7 @@ export class Holdout {
     this.fight = null;
     this.drawn = 0;
     this.windowSeen = false;
+    this.quietT = 0; this.unlatchT = 0; this.slinkSeen = false;
     this.sunrise = false;
     this.doorShake = 0;
     this.dawn = false;
@@ -236,6 +241,11 @@ export class Holdout {
     const sv = g.chapter.shutterV;
     // (latched shut while he knocks on them after you held them; each knock jolts them)
     this.shutterJolt = Math.max(0, this.shutterJolt - dt * 4);
+    if (this.unlatchT > 0 && (this.unlatchT -= dt) <= 0) {
+      // he let go of them: they come loose and creak open
+      this.shutterLatch = false;
+      g.audio.play('door_creak_slow', { pos: { x: 16.9, y: 1.4, z: 2.5 }, gain: 0.45, rate: 1.35 });
+    }
     const smashed = this.mode === 'breach' || this.mode === 'caughtWait'; // blown open: holding them does nothing now
     const tgt = !smashed && (this.holding === 'window' || this.shutterLatch) ? 1 - this.shutterJolt * 0.12 : 0;
     if (Math.abs(sv - tgt) > 0.001) g.chapter.setShutters(sv + (tgt - sv) * Math.min(1, dt * (tgt ? 9 : 3)));
@@ -282,6 +292,8 @@ export class Holdout {
       if (e.t > 0) continue;
       this.echoes.splice(i, 1);
       this.g.sound({ x: 17.7, z: 2.5, y: 1.5, radius: 2.1, strength: e.strength, color: PULSE.PLAYER, source: 'world', euclid: true, speed: 8 });
+      // lit up out there, he stops waiting: the attack starts now
+      if (this.mode === 'atWindow' && this.windowPhase === 'wait') this.windowAttack(true);
     }
   }
 
@@ -340,6 +352,12 @@ export class Holdout {
     const p = this.params;
     P.reachArm = null; // set below while he works at the door or the window
     this.bangPulse = Math.max(0, (this.bangPulse || 0) - dt * 3);
+    // slipped away in silence: his humming comes back, further off
+    if (h.silent && this.mode !== 'atDoor' && this.mode !== 'atWindow' && (this.quietT -= dt) <= 0) {
+      h.silent = false;
+      h.voice.setLevel(0.55, 2.5);
+      if (!this.slinkSeen) { this.slinkSeen = true; g.subtitle('Ellis', 'He’s gone… I think.', 2.4); }
+    }
     switch (this.mode) {
       case 'idle':
         P.listen = Math.max(0, P.listen - dt);
@@ -384,16 +402,22 @@ export class Holdout {
         if (this.timer <= 0) { this.mode = 'idle'; this.timer = 1.5; }
         break;
       case 'atDoor': {
-        // the warning: sniffing, scratching, the handle trying. Then he starts to open it.
+        // the warning (kept subtle): breathing, a soft scratch, the handle tried. Then total silence,
+        // and from that silence he either forces the door or slinks away. They sound the same.
         this.timer -= dt;
-        this.cueT -= dt;
-        if (this.cueT <= 0) {
-          this.cueT = 1.1 + Math.random() * 0.9;
-          g.audio.play(Math.random() < 0.5 ? 'door_locked' : 'creak_floor', { pos: { x: 12.0, y: 1.0, z: 5.1 }, gain: 0.7, rate: 0.9 });
-          g.sound({ x: 12.0, z: 4.7, y: 1.0, radius: 1.9, strength: 0.75, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 8 });
-          this.doorShake = 0.4;
+        if (this.doorPhase === 'warn') {
+          this.cueT -= dt;
+          if (this.cueT <= 0) {
+            this.cueT = 1.0 + Math.random() * 0.8;
+            g.audio.play(Math.random() < 0.5 ? 'door_locked' : 'creak_floor', { pos: { x: 12.0, y: 1.0, z: 5.1 }, gain: 0.42, rate: 0.9 });
+            g.sound({ x: 12.0, z: 4.7, y: 1.0, radius: 1.4, strength: 0.5, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 8 });
+            this.doorShake = 0.22;
+          }
+          if (this.timer <= 0) this.goSilent();
+        } else if (this.timer <= 0) {
+          if (this.willLeave) this.slinkAway('FOYER');
+          else this.startDoorFight();
         }
-        if (this.timer <= 0) this.startDoorFight();
         break;
       }
       case 'doorFight': {
@@ -426,10 +450,24 @@ export class Holdout {
         break;
       }
       case 'atWindow': {
-        // short reaction: get the shutters shut, then keep them shut while he tries them
+        // wait: he stands out there unseen (a faint tap now and then). A knock that lights him, or his
+        // own time running out, starts the attack (or, untriggered, he may slip away instead).
+        // react: short; get the shutters shut. push: keep them shut while he tries them.
         this.timer -= dt;
         this.cueT -= dt;
+        if (this.windowPhase === 'wait') {
+          if (this.cueT <= 0) {
+            this.cueT = 1.2 + Math.random() * 1.2;
+            g.audio.play('knock', { pos: { x: 17.1, y: 1.6, z: 2.5 }, gain: 0.1, rate: 2.9 });
+          }
+          if (this.timer <= 0) {
+            if (Math.random() < p.leave) this.slinkAway('BACKDOOR');
+            else this.windowAttack(false);
+          }
+          break;
+        }
         const pushing = this.windowPhase === 'push';
+        if (!pushing && this.holding === 'window') { this.windowPhase = 'push'; this.timer = WINDOW_HOLD; this.cueT = 0; break; }
         if (this.cueT <= 0) {
           if (pushing) {
             // the shutters are shut: he tries them (you feel it; the light is on your side)
@@ -467,7 +505,13 @@ export class Holdout {
             g.audio.play('boom', { pos: { x: 17.1, y: 1.5, z: 2.5 }, gain: 0.18 });
             g.sound({ x: 16.9, z: 2.5, y: 1.5, radius: 2.4, strength: 0.85, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 9 });
             g.player.shake = Math.max(g.player.shake, 0.3);
-          } else { this.shutterLatch = false; this.retreat(false); }
+          } else {
+            // he gives up: claws drag down the shutters, then they come loose behind him as he goes
+            g.audio.play('drag', { pos: { x: 17.1, y: 1.2, z: 2.5 }, gain: 0.75, rate: 1.2 });
+            g.sound({ x: 16.9, z: 2.5, y: 1.0, radius: 1.8, strength: 0.6, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 5 });
+            this.unlatchT = 0.9;
+            this.retreat(false);
+          }
         }
         break;
       }
@@ -479,6 +523,12 @@ export class Holdout {
         this.timer -= dt;
         if (this.timer < 0) this.caught();
         return 0;
+      }
+      case 'slink': {
+        // slipping away in silence (h.silent: no steps heard, no light), humming back after quietT
+        const done = h.followPath(dt, 1.25);
+        if (done) { this.node = this.targetNode; this.mode = 'idle'; this.timer = 1.5; }
+        return 1.25;
       }
       case 'retreat': {
         const done = h.followPath(dt, 2.6);
@@ -497,28 +547,62 @@ export class Holdout {
   arriveDoor() {
     const g = this.g, h = g.hush;
     this.mode = 'atDoor';
+    this.doorPhase = 'warn';
     this.timer = this.params.delay;
     this.cueT = 0.2;
     h.voice.cut();
     h.heading = Math.PI;
     this.breathLoop = g.audio.loop('wind', { pos: { x: 12.0, y: 1.8, z: 5.4 }, gain: 0.0, rate: 2.2, ref: 0.8, rolloff: 1.5, bus: 'sfx' });
-    this.breathLoop?.fade(0.45, 0.5);
-    g.audio.play('hush_sniff', { pos: { x: 12, y: 1.9, z: 5.3 }, gain: 0.9 });
+    this.breathLoop?.fade(0.28, 0.5);
+    g.audio.play('hush_sniff', { pos: { x: 12, y: 1.9, z: 5.3 }, gain: 0.6 });
     g.hush.m.pose.sniff = 1;
   }
   arriveWindow() {
     const g = this.g, h = g.hush;
     this.mode = 'atWindow';
-    this.windowPhase = 'react';
-    // short on purpose, except the first visit of the night (you're still learning the room)
-    this.timer = this.windowSeen ? this.params.react : Math.max(FIRST_WINDOW_REACT * this.g.diff.react, this.params.react);
-    this.windowSeen = true;
-    this.cueT = 0.5;
+    this.windowPhase = 'wait';
+    this.timer = this.params.wait * (0.7 + Math.random() * 0.6);
+    this.cueT = 0.8;
     h.voice.cut();
     h.heading = -Math.PI / 2;
     // he is not lit out there: the only cue is something soft at the glass. Knock (or any sound of
     // yours) to light the window and see him.
     g.audio.play('hush_sniff', { pos: { x: 17.3, y: 1.7, z: 2.5 }, gain: 0.3, rate: 0.85 });
+  }
+
+  // the attack at the window starts: lit up by your knock (triggered), or on his own
+  windowAttack(triggered) {
+    const g = this.g;
+    this.windowPhase = 'react';
+    // short on purpose, except the first visit of the night (you're still learning the room)
+    this.timer = this.windowSeen ? this.params.react : Math.max(FIRST_WINDOW_REACT * g.diff.react, this.params.react);
+    this.windowSeen = true;
+    this.cueT = 0.4;
+    // the glass gives a little under his paw; a breath if you woke him with the knock
+    g.audio.play('creak_floor', { pos: { x: 17.0, y: 1.5, z: 2.5 }, gain: 0.4, rate: 1.9 });
+    if (triggered) g.audio.play('hush_sniff', { pos: { x: 17.3, y: 1.8, z: 2.5 }, gain: 0.55, rate: 0.8 });
+  }
+
+  // the door: the warning stops dead. Whether he attacks or leaves is decided now, and sounds the same.
+  goSilent() {
+    const g = this.g;
+    this.doorPhase = 'silent';
+    if (this.breathLoop) { this.breathLoop.stop(0.12); this.breathLoop = null; }
+    this.doorShake = 0;
+    this.willLeave = Math.random() < this.params.leave;
+    this.timer = this.willLeave ? 0.9 + Math.random() * 0.6 : HUSH_SILENCE;
+  }
+
+  // he leaves without a sound (no steps, no light); his humming fades back in a few seconds later
+  slinkAway(node) {
+    const h = this.g.hush;
+    this.stopBreath();
+    h.silent = true;
+    h.voice.cut();
+    this.quietT = QUIET_LEAVE[0] + Math.random() * (QUIET_LEAVE[1] - QUIET_LEAVE[0]);
+    this.mode = 'slink';
+    this.moveTo(node, 1.25);
+    this.goal = Math.random() < 0.55 ? 'DOOR' : 'WINDOW';
   }
 
   // ------------------------------------------------------------ the door fight
@@ -766,6 +850,7 @@ export class Holdout {
     g.clockChime(6);
     // he leaves; daylight makes him slow and quiet
     this.mode = 'leaving';
+    h.silent = false; this.unlatchT = 0;
     const c = g.house.hushChair;
     h.path = g.nav.find(h.x, h.z, c.x, c.z); h.pathI = 0;
     h.voice.setLevel(0.25, 3);
