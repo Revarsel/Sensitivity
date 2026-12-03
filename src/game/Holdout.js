@@ -49,6 +49,7 @@ const LURE_COST = 15, MUSIC_COST = 6; // monitor battery (%) per lure lullaby / 
 const WIN_GLASS = { x: 17.0, y: 1.45, z: 2.5 }; // June's window (east wall)
 const BANG_REST = 0.28, BANG_HIT = 0.1; // arm reach hitting the door or the shutters: measured so the claws stop at the surface
 const FIRST_WINDOW_REACT = 4; // seconds to get the shutters shut on his first window visit each night
+const DASH_TIME = 0.4, GRAB_REACH = 1.15; // a lost door fight: he bursts in and has you in 0.4 s
 
 export class Holdout {
   constructor(game) {
@@ -470,13 +471,11 @@ export class Holdout {
       case 'breach': {
         // coming in for you
         const pl = g.player;
-        if (this.breachKind === 'door' && (!h.path || h.pathI >= h.path.length)) { h.path = [[pl.pos.x, pl.pos.z]]; h.pathI = 0; }
-        if (this.breachKind === 'door') h.followPath(dt, 2.4);
-        if (this.breachKind === 'window') { P.reach = 0.6; P.hunch = 0.2; P.reachArm = [0.3, 0.9]; } // one arm in through the broken pane
-        const d = Math.hypot(pl.pos.x - h.x, pl.pos.z - h.z);
-        if (d < 1.15 || (this.breachKind === 'window' && this.timer < 0)) this.caught();
+        if (this.breachKind === 'door') return this.updateDash(dt);
+        P.reach = 0.6; P.hunch = 0.2; P.reachArm = [0.3, 0.9]; // window: one arm in through the broken pane
         this.timer -= dt;
-        return 2.4;
+        if (this.timer < 0) this.caught();
+        return 0;
       }
       case 'retreat': {
         const done = h.followPath(dt, 2.6);
@@ -680,11 +679,18 @@ export class Holdout {
     if (!atDoor) g.deathCause = 'window';
     if (atDoor) {
       const d = g.house.doorJune;
-      d.setTarget(true, 4.5);
+      d.setTarget(true, 14); // thrown open
       g.audio.play('door_slam', { pos: { x: 12, y: 1.2, z: 5.0 }, gain: 1, rate: 0.8 });
+      g.audio.play('boom', { pos: { x: 12, y: 1.2, z: 5.0 }, gain: 0.5 });
       g.sound({ x: 12.0, z: 4.4, y: 1.0, radius: 7, strength: 1.1, color: PULSE.HUSH, source: 'hush' });
-      this.timer = 6;
-      h.path = g.nav.find(h.x, h.z, g.player.pos.x, g.player.pos.z); h.pathI = 0;
+      g.player.shake = Math.max(g.player.shake, 1.0);
+      g.ui.hudDim(true); // nothing between you and him (the scare's own dim takes over)
+      // a sprint at you along the nav path, timed so he reaches you DASH_TIME after the door gives
+      const pl = g.player.pos;
+      h.path = g.nav.find(h.x, h.z, pl.x, pl.z) || [[pl.x, pl.z]]; h.pathI = 0;
+      let len = 0, px = h.x, pz = h.z;
+      for (const [x, z] of h.path) { len += Math.hypot(x - px, z - pz); px = x; pz = z; }
+      this.dash = { t: 0, speed: Math.max(4, (len - GRAB_REACH) / DASH_TIME) };
     } else {
       g.audio.play('bottle_shatter', { pos: { x: 17, y: 1.4, z: 2.5 }, gain: 1 });
       g.sound({ x: 16.6, z: 2.5, y: 1.4, radius: 7, strength: 1.1, color: PULSE.HUSH, source: 'hush', euclid: true });
@@ -693,6 +699,35 @@ export class Holdout {
     }
     g.audio.play('hush_growl', { pos: h.headPos, gain: 1 });
     this.mode = 'breach';
+  }
+
+  // The door gave way: he charges, hunched with both arms out and the jaw hanging open, footfalls
+  // shaking the room, the view locked on his face, and grabs you DASH_TIME after the door burst.
+  // Moved along the path by hand at a fixed speed (followPath slows for turns and doorways).
+  updateDash(dt) {
+    const g = this.g, h = g.hush, P = h.m.pose, pl = g.player, D = this.dash;
+    D.t += dt;
+    let step = D.speed * dt, moved = 0;
+    while (step > 1e-6 && h.pathI < h.path.length) {
+      const [tx, tz] = h.path[h.pathI];
+      const dx = tx - h.x, dz = tz - h.z, dd = Math.hypot(dx, dz);
+      if (dd <= step) { h.x = tx; h.z = tz; h.pathI++; step -= dd; moved += dd; }
+      else { h.x += (dx / dd) * step; h.z += (dz / dd) * step; moved += step; step = 0; }
+    }
+    const [ax, az] = h.pathI < h.path.length ? h.path[h.pathI] : [pl.pos.x, pl.pos.z];
+    h.turnToward(ax, az, dt, 20);
+    const before = Math.floor(h.phase / Math.PI);
+    h.advanceSteps(moved, D.speed);
+    if (Math.floor(h.phase / Math.PI) !== before) {
+      g.audio.play('hush_step', { pos: { x: h.x, y: 0.2, z: h.z }, gain: 1, rate: 0.8, jitter: 0.1 });
+      pl.shake = Math.max(pl.shake, 0.8);
+    }
+    P.speed = 3.4; P.hunch = 1; P.reach = 1; P.reachArm = null; P.jaw = 0.8;
+    const hp = h.headPos;
+    pl.forcedLook = { x: hp.x, y: hp.y - 0.3, z: hp.z, speed: 18 };
+    const d = Math.hypot(pl.pos.x - h.x, pl.pos.z - h.z);
+    if (d < GRAB_REACH + 0.05 || D.t >= DASH_TIME) this.caught();
+    return 3.4;
   }
 
   // in the holdout there is no second chance: if he gets in, you die
