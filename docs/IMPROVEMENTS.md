@@ -102,7 +102,7 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
     *Fix:* every few seconds, a faint ripple from the clock or a drip, or his own slow breathing, briefly outlines him. Distant lightning flashes help too. (S)
 24. **[Done] Dawn should be a release.** At 6:00 the room stays mostly dark outlines.
     *Fix:* a proper sunrise: ramp a soft grey-blue ambient to show the room fully shaded over ~10 s, light dust in the window, then let the birdsong (which exists) carry the moment. (M)
-25. **Thimble needs more detail.** He reads as a small, simple doll. Add a painted face (blush, painted lashes, one cracked eye), a cap, hands with too many fingers, and occasional slow head turns toward you even at low agitation. (M)
+25. **[Done] Thimble needs more detail.** He now has a cracked, crazed porcelain face with a chipped cheek, an open mouth with teeth, glass eyes (one looking the wrong way), painted brows, lashes and rouge, chipped hair, a sailor cap, a glued-on head, chipped hands with a snapped finger, a torn stomach showing his stitched cloth body and stuffing, a wind-up key that turns on its own, and the Hushaby's "ear" inside him. His head turns toward you as he crawls.
 26. **Mr. Hush's grab could show more gore**, matching the tone you chose (FNAF plus some gore): wet stuffing from the torn mouth, the needles closing in, a smear on the lens. (M)
 27. **Breaking glass and bottles** could leave a lingering amber glint on the floor (it's already a loud floor zone), so players can see their own trap later. (S)
 28. **UI text is tiny at high resolutions.** The mono labels are 10–10.5 px.

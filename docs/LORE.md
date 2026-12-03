@@ -70,7 +70,8 @@ A plush bear grown to about 2.6 m. Button eyes sewn shut with black thread, so *
 - He isn't here for Diane. He never was.
 
 ### Thimble
-Cradle's porcelain **rocking companion**, sold with the Hushaby: a boy doll in a sailor romper with a cracked face, glass eyes and arms too long. He lives in June's rocking chair.
+Cradle's porcelain **rocking companion**, sold with the Hushaby (he is **not** a Hushaby: the Hushaby is the plush bear line, Thimble the doll sold to go with it). A boy doll in a sailor romper and cap, made the old way: a porcelain head, hands and feet on a stitched cloth body, with a wind-up key in his back. Glass eyes (one looks the wrong way), arms too long, a crack from his hairline through his left eye, a chip out of his cheek, and his head broken off once and glued back on (like Mr. Hush's head, sewn back on: someone keeps mending them). His romper is torn open at the stomach. He lives in June's rocking chair.
+- **Inside him is the same thing Diane found inside the Hushaby**: something like an ear, warm and wet, that turns toward you. You can see it through the chipped cheek and the torn stomach. The Hushaby listens to the child; Thimble listens for the quiet (*"Thimble wakes when the house is quiet"*). Both are part of Cradle's listening system, and so part of MOTHER.
 - *"Thimble sleeps when your child sleeps. Thimble wakes when the house is quiet."*
 - He **must be sung to sleep every night**: wind the music box and let it play to the end.
 - If the song is missed he grows restless and **leaves his chair**: the rocking chair turns to face the bed and he is found somewhere he was not put. The care card: *"Thimble is shy. He will never move while someone is watching him."*

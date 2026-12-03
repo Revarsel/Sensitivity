@@ -26,6 +26,7 @@ const MOON = 0x8ea2cf;
 const GROW = 0.45;             // he swells up to 1 + GROW
 const HEAD_H = 0.34;           // doll origin to the middle of his face, clinging (unscaled)
 
+const UNIT_Z = new THREE.Vector3(0, 0, 1);
 const lerp = (a, b, k) => a + (b - a) * k;
 const smooth = (e0, e1, x) => { const t = Math.min(1, Math.max(0, (x - e0) / (e1 - e0))); return t * t * (3 - 2 * t); };
 
@@ -42,42 +43,170 @@ export class Thimble {
     this.watched = false;
 
     // his own materials: they glow faintly with moonlight (more the closer he gets) and in the kill
-    const mk = (color, pattern = PAT.PLAIN, scale = 0.4) => revealMaterial({ color, pattern, scale, emissiveColor: MOON, emissive: 0 });
+    const mk = (color, pattern = PAT.PLAIN, scale = 0.4, map) => revealMaterial({ color, pattern, scale, map, emissiveColor: MOON, emissive: 0 });
+    const glaze = crazingTexture();
     const mat = {
-      porcelain: mk(0xc9c9c4, PAT.PLAIN, 0.3), romper: mk(0x4a6a9a, PAT.PLAIN, 0.5), collar: mk(0xbab3a6, PAT.FABRIC, 1),
-      hair: mk(0x3a2a20), shoe: mk(0x151417), mouth: mk(0x8a1c18), brow: mk(0x111014),
+      porcelain: mk(0xd2d0c8, PAT.PLAIN, 0.3, glaze), romper: mk(0x4a6a9a, PAT.FABRIC, 1.6), collar: mk(0xbab3a6, PAT.FABRIC, 1.6),
+      hair: mk(0x3a2a20), shoe: mk(0x151417), lip: mk(0x8a2420), brow: mk(0x16130f), mouthIn: mk(0x140707),
+      rouge: mk(0xb07a74), sclera: mk(0xddd8cb), tooth: mk(0xe4dfd2), glue: mk(0x8a7440), brass: mk(0x9c8650, PAT.METAL, 1),
+      cloth: mk(0x9c8f78, PAT.FABRIC, 2.2), thread: mk(0x1e1c1a), stain: mk(0x2b2a30, PAT.FABRIC, 1.6), chip: revealMaterial({ color: 0x1c1714, pattern: PAT.PLAIN }),
+      stuffing: mk(0xc9c2b2, PAT.STUFFING, 1), wet: revealMaterial({ color: 0x7a1a14, pattern: PAT.BLOOD, scale: 2, emissiveColor: 0x7a1810, emissive: 0 }),
     };
     this.mats = Object.values(mat);
+    // the glass pupils and what is inside him glow red with his restlessness
     this.eyeMat = revealMaterial({ color: 0x111014, pattern: PAT.PLAIN, emissiveColor: 0xff2414, emissive: 0 });
+    this.holeMat = revealMaterial({ color: 0x0c0606, pattern: PAT.PLAIN, emissiveColor: 0x9a140a, emissive: 0 }); // the chipped cheek: dark, a little red leaking out
+
+    // ---- surface decals: geometry built with +z as the outward normal, placed on an ellipsoid
+    const V = (x, y, z) => new THREE.Vector3(x, y, z), Z = V(0, 0, 1), ONE = V(1, 1, 1);
+    const onEllipsoid = (c, r) => (dx, dy, dz, lift = 0, spin = 0) => {
+      const d = V(dx, dy, dz).normalize();
+      const t = 1 / Math.sqrt((d.x / r.x) ** 2 + (d.y / r.y) ** 2 + (d.z / r.z) ** 2);
+      const rel = d.multiplyScalar(t);
+      const n = V(rel.x / r.x ** 2, rel.y / r.y ** 2, rel.z / r.z ** 2).normalize();
+      const q = new THREE.Quaternion().setFromUnitVectors(Z, n).multiply(new THREE.Quaternion().setFromAxisAngle(Z, spin));
+      return { p: rel.add(c).addScaledVector(n, lift), n, q };
+    };
+    const put = (b, m, geo, at) => b.add(m, geo.applyMatrix4(new THREE.Matrix4().compose(at.p, at.q, ONE)));
+    const disc = (sx, sy, sz = 0.004) => new THREE.SphereGeometry(1, 12, 8).scale(sx, sy, sz);
+    const bar = (len, w, h = 0.0025) => new THREE.BoxGeometry(len, w, h);
+    // a thin line between two surface directions (cracks, lashes, stitches)
+    const line = (b, m, S, A, B, w, lift = 0.0008) => {
+      const a = S(...A, lift).p, c = S(...B, lift).p;
+      const mid = S((A[0] + B[0]) / 2, (A[1] + B[1]) / 2, (A[2] + B[2]) / 2, lift);
+      const v = c.clone().sub(a), qx = V(1, 0, 0).applyQuaternion(mid.q), qy = V(0, 1, 0).applyQuaternion(mid.q);
+      const spin = Math.atan2(v.dot(qy), v.dot(qx));
+      put(b, m, bar(v.length() + w * 0.5, w), { p: mid.p, q: mid.q.clone().multiply(new THREE.Quaternion().setFromAxisAngle(Z, spin)) });
+    };
+    const jitter = (i) => Math.sin(i * 12.9898) * 0.5; // fixed pseudo-random, so he looks the same every time
 
     // ---- a jointed doll. Every limb is built hanging straight down from its pivot.
     const part = (fn) => buildGroup(fn);
     this.doll = new THREE.Group();
+    const T = onEllipsoid(V(0, 0.1, 0), V(0.097, 0.13, 0.097)); // the front of the romper, roughly
     const torso = part((b) => {
-      b.cyl(mat.romper, 0, 0.12, 0, 0.085, 0.105, 0.22, 12); // sailor romper
-      b.cyl(mat.collar, 0, 0.225, 0, 0.1, 0.1, 0.025, 12);   // collar
+      b.cyl(mat.romper, 0, 0.12, 0, 0.085, 0.105, 0.22, 14); // sailor romper
+      b.cyl(mat.collar, 0, 0.225, 0, 0.1, 0.1, 0.025, 14);   // collar
+      // the square sailor flap down his back, with two stripes, and a knot at the front
+      b.boxC(mat.collar, 0, 0.19, -0.098, 0.15, 0.075, 0.008, -0.12);
+      for (const y of [0.168, 0.18]) b.boxC(mat.romper, 0, y + 0.005, -0.1035, 0.13, 0.004, 0.004, -0.12);
+      b.sphere(mat.romper, 0, 0.205, 0.1, 0.016, 1.2, 0.9, 0.7, 8);
+      for (const s of [-1, 1]) b.boxC(mat.romper, s * 0.012, 0.175, 0.1, 0.012, 0.05, 0.004, 0, 0, s * 0.35);
+      // stains
+      put(b, mat.stain, disc(0.03, 0.022, 0.004), T(-0.6, -0.5, 0.65, 0.0005, 0.4));
+      put(b, mat.stain, disc(0.02, 0.016, 0.004), T(0.85, 0.3, 0.45, 0.0005, 1.1));
+      // ---- the torn stomach: torn romper flaps, his stitched cloth body showing through, split along
+      // a seam, stuffing pushed out, and inside the split the thing that listens (see this.listeners)
+      put(b, mat.mouthIn, disc(0.036, 0.047, 0.01), T(0.12, -0.02, 1, -0.002));
+      put(b, mat.cloth, disc(0.028, 0.038, 0.012), T(0.12, -0.02, 1, 0.0015));
+      put(b, mat.mouthIn, disc(0.008, 0.03, 0.006), T(0.12, -0.05, 1, 0.009)); // the split seam
+      for (let i = 0; i < 4; i++) { // stitches across the split, two of them torn
+        const y = -0.16 + i * 0.07;
+        if (i !== 1) line(b, mat.thread, T, [0.06, y, 1], [0.18, y + 0.01, 1], 0.0025, 0.012);
+      }
+      for (let i = 0; i < 7; i++) { // torn flaps of the romper round the hole, lifted at the edges
+        const a = (i / 7) * Math.PI * 2 + jitter(i) * 0.4;
+        const at = T(0.12 + Math.cos(a) * 0.36, -0.02 + Math.sin(a) * 0.46, 1, 0.003, a + Math.PI / 2);
+        at.q.multiply(new THREE.Quaternion().setFromAxisAngle(V(1, 0, 0), 0.5));
+        put(b, mat.romper, new THREE.BoxGeometry(0.02 + jitter(i + 3) * 0.008, 0.012, 0.003), at);
+      }
+      for (let i = 0; i < 5; i++) { // stuffing
+        const a = (i / 5) * Math.PI * 2 + 0.6;
+        const g = new THREE.IcosahedronGeometry(0.008 + (i % 3) * 0.003, 1);
+        put(b, mat.stuffing, g, T(0.12 + Math.cos(a) * 0.2, -0.02 + Math.sin(a) * 0.3, 1, 0.01));
+      }
     });
     this.doll.add(torso);
+    // the wind-up key in his back: it turns on its own as he gets restless
+    const key = part((b) => {
+      b.cyl(mat.brass, 0, 0, -0.016, 0.0055, 0.0055, 0.032, 8, Math.PI / 2);
+      for (const s of [-1, 1]) b.sphere(mat.brass, s * 0.017, 0, -0.034, 0.016, 1, 0.6, 0.25, 10);
+      b.sphere(mat.brass, 0, 0, -0.034, 0.007, 1, 1, 0.6, 8);
+    });
+    key.position.set(0, 0.13, -0.1);
+    torso.add(key);
+    this.key = key;
+
     const neck = new THREE.Group(); neck.position.set(0, 0.24, 0); torso.add(neck);
+    const H = onEllipsoid(V(0, 0.09, 0), V(0.09, 0.0945, 0.0855));
+    const HAIR = onEllipsoid(V(0, 0.12, -0.012), V(0.0918, 0.0675, 0.0864));
     const head = part((b) => {
-      b.sphere(mat.porcelain, 0, 0.09, 0, 0.09, 1, 1.05, 0.95, 16);
-      b.sphere(mat.hair, 0, 0.12, -0.012, 0.088, 1.02, 0.75, 0.96, 14);
-      b.box(mat.brow, -0.06, 0.095, 0.083, 0.035, 0.098, 0.087);   // the crack across the face
-      b.box(mat.mouth, -0.018, 0.05, 0.085, 0.018, 0.054, 0.088);
+      b.sphere(mat.porcelain, 0, 0.09, 0, 0.09, 1, 1.05, 0.95, 20);
+      b.sphere(mat.hair, 0, 0.12, -0.012, 0.088, 1.02, 0.75, 0.96, 16);
+      // the neck, broken off once and glued back on: a rough bead of old glue with drips
+      b.cyl(mat.porcelain, 0, 0.002, 0, 0.03, 0.033, 0.03, 12);
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2;
+        b.sphere(mat.glue, Math.cos(a) * 0.032, 0.008 + jitter(i) * 0.004, Math.sin(a) * 0.032, 0.0055 + Math.abs(jitter(i + 7)) * 0.003, 1, 0.8, 1, 6);
+      }
+      for (const a of [0.4, 2.2, 4.1]) b.sphere(mat.glue, Math.cos(a) * 0.033, -0.004, Math.sin(a) * 0.033, 0.004, 0.8, 2.4, 0.8, 6);
+      // chips in the painted hair, white porcelain showing through
+      for (const [x, y, z, r] of [[0.5, 0.6, 0.6, 0.012], [-0.7, 0.5, 0.2, 0.009], [0.2, 0.9, -0.4, 0.014], [-0.3, 0.7, 0.65, 0.007], [0.8, 0.3, -0.5, 0.01]]) {
+        put(b, mat.porcelain, disc(r, r * 0.8, 0.003), HAIR(x, y, z, 0.0004, x * 3));
+      }
+      // painted brows and lashes, one rose cheek, faded
+      for (const s of [-1, 1]) {
+        line(b, mat.brow, H, [s * 0.2, 0.42, 0.88], [s * 0.48, 0.38, 0.79], 0.003);
+        for (let k = 0; k < 4; k++) {
+          const x = s * (0.26 + k * 0.07);
+          line(b, mat.brow, H, [x, 0.245, 0.91], [x + s * 0.03, 0.31, 0.89], 0.0016);
+        }
+      }
+      put(b, mat.rouge, disc(0.022, 0.016, 0.003), H(-0.5, -0.22, 0.83, 0.0003));
+      // the open mouth: lips, a dark inside, three tiny teeth along the top
+      put(b, mat.lip, disc(0.021, 0.012, 0.003), H(0, -0.5, 0.86, 0.0004));
+      put(b, mat.mouthIn, disc(0.015, 0.0075, 0.003), H(0, -0.5, 0.86, 0.0014));
+      for (let k = -1; k <= 1; k++) put(b, mat.tooth, new THREE.BoxGeometry(0.0042, 0.0055, 0.003), H(k * 0.055, -0.455, 0.887, 0.0026));
+      // the crack: from his hairline down through his left eye to the jaw, with branches and a fine
+      // web round the eye
+      const crack = [[-0.03, 0.75, 0.66], [-0.15, 0.52, 0.84], [-0.3, 0.33, 0.9], [-0.47, 0.06, 0.88], [-0.52, -0.25, 0.82], [-0.66, -0.52, 0.55]];
+      for (let i = 0; i < crack.length - 1; i++) line(b, mat.chip, H, crack[i], crack[i + 1], 0.0045);
+      for (const [A, B] of [[[-0.47, 0.06, 0.88], [-0.78, 0.25, 0.58]], [[-0.47, 0.06, 0.88], [-0.25, -0.2, 0.95]], [[-0.25, -0.2, 0.95], [-0.14, -0.33, 0.93]],
+        [[-0.3, 0.33, 0.9], [-0.05, 0.2, 0.97]], [[-0.15, 0.52, 0.84], [-0.4, 0.6, 0.7]], [[-0.52, -0.25, 0.82], [-0.3, -0.45, 0.84]]]) line(b, mat.chip, H, A, B, 0.0026);
+      // the chipped cheek: a piece of porcelain gone, the rim jagged, dark inside, and something in there
+      put(b, this.holeMat, disc(0.0165, 0.0135, 0.006), H(0.64, -0.44, 0.63, -0.001)); // dark, a faint red from inside
+      for (let i = 0; i < 9; i++) {
+        const a = (i / 9) * Math.PI * 2 + jitter(i) * 0.3;
+        put(b, mat.porcelain, new THREE.BoxGeometry(0.007 + Math.abs(jitter(i + 2)) * 0.005, 0.0038, 0.004),
+          H(0.64 + Math.cos(a) * 0.2, -0.44 + Math.sin(a) * 0.16, 0.63, 0.0015, a + Math.PI / 2));
+      }
+      // glass eyes: whites, and pupils that glow red. His left eye looks the wrong way.
+      for (const s of [-1, 1]) {
+        const at = H(s * 0.36, 0.12, 0.92, -0.004);
+        put(b, mat.sclera, new THREE.SphereGeometry(0.017, 12, 10), at);
+        const look = s < 0 ? H(s * 0.36 - 0.07, 0.165, 0.92, 0.0105) : H(s * 0.36, 0.12, 0.92, 0.0125);
+        put(b, this.eyeMat, new THREE.SphereGeometry(0.0085, 10, 8), look);
+      }
+      // a sailor's cap, pushed back and crooked, ribbon tails down the back of his head
+      const tilt = new THREE.Euler(-0.32, 0, 0.28), up = V(0, 1, 0).applyEuler(tilt), capAt = V(0.012, 0.172, -0.022);
+      const capQ = new THREE.Quaternion().setFromEuler(tilt);
+      const cyl = (rt, rb, h, off) => new THREE.CylinderGeometry(rt, rb, h, 18).applyMatrix4(new THREE.Matrix4().compose(capAt.clone().addScaledVector(up, off), capQ, ONE));
+      b.add(mat.collar, cyl(0.061, 0.066, 0.042, 0.016));
+      b.add(mat.collar, cyl(0.075, 0.075, 0.014, -0.004)); // the rolled brim
+      b.add(mat.romper, cyl(0.067, 0.068, 0.006, 0.006));  // a band
+      for (const s of [-1, 1]) b.boxC(mat.romper, s * 0.013, 0.105, -0.094, 0.011, 0.075, 0.003, 0.28, 0, s * 0.12);
     });
     neck.add(head);
-    const eyeGeo = new THREE.SphereGeometry(0.016, 10, 8);
-    for (const s of [-1, 1]) { const e = new THREE.Mesh(eyeGeo, this.eyeMat); e.position.set(s * 0.032, 0.1, 0.078); head.add(e); }
     this.arms = []; this.legs = [];
     for (const s of [-1, 1]) {
-      // arms: too long, with long fingers
+      // arms: too long, with long fingers, chipped at the tips; one finger snapped off
       const sh = new THREE.Group(); sh.position.set(s * 0.1, 0.2, -0.01); torso.add(sh);
-      sh.add(part((b) => b.tube(mat.porcelain, [[0, 0, 0], [s * 0.012, -0.075, 0.008], [s * 0.018, -0.15, 0.012]], 0.022, 8, 6)));
+      sh.add(part((b) => b.tube(mat.romper, [[0, 0, 0], [s * 0.012, -0.075, 0.008], [s * 0.018, -0.15, 0.012]], 0.024, 8, 6)));
       const el = new THREE.Group(); el.position.set(s * 0.018, -0.15, 0.012); sh.add(el);
       el.add(part((b) => {
         b.tube(mat.porcelain, [[0, 0, 0], [0, -0.07, 0.006], [0, -0.14, 0.012]], 0.019, 8, 6);
-        b.sphere(mat.porcelain, 0, -0.165, 0.014, 0.03, 0.8, 1.3, 0.6, 8);
-        for (let f = -1; f <= 1; f++) b.tube(mat.porcelain, [[f * 0.012, -0.18, 0.014], [f * 0.016, -0.215, 0.02], [f * 0.017, -0.245, 0.03]], 0.0055, 4, 4);
+        b.sphere(mat.porcelain, 0, -0.165, 0.014, 0.03, 0.8, 1.3, 0.6, 10);
+        for (let f = 0; f < 4; f++) {
+          const x = (f - 1.5) * 0.0095;
+          if (s < 0 && f === 2) { // the snapped finger: a stub with a dark break
+            b.tube(mat.porcelain, [[x, -0.18, 0.014], [x * 1.1, -0.192, 0.017]], 0.0055, 3, 4);
+            b.sphere(mat.chip, x * 1.1, -0.194, 0.017, 0.005, 1, 0.5, 1, 6);
+            continue;
+          }
+          const len = 0.06 + (f === 1 || f === 2 ? 0.012 : 0);
+          b.tube(mat.porcelain, [[x, -0.18, 0.014], [x * 1.3, -0.18 - len * 0.55, 0.02], [x * 1.4, -0.18 - len, 0.03]], 0.0052, 4, 4);
+          if ((f + (s > 0 ? 1 : 0)) % 2 === 0) b.sphere(mat.chip, x * 1.4, -0.18 - len - 0.002, 0.03, 0.0042, 1, 0.6, 1, 6); // chipped tip
+        }
       }));
       this.arms.push({ sh, el, s });
       // legs: too thin
@@ -86,10 +215,31 @@ export class Thimble {
       const kn = new THREE.Group(); kn.position.set(0, -0.15, 0); hp.add(kn);
       kn.add(part((b) => {
         b.tube(mat.romper, [[0, 0, 0], [0, -0.085, 0], [0, -0.17, 0]], 0.027, 8, 6);
+        b.sphere(mat.porcelain, 0, -0.165, 0, 0.022, 1, 0.6, 1, 8); // porcelain ankle
         b.sphere(mat.shoe, 0, -0.185, 0.015, 0.035, 1, 0.8, 1.4, 8);
       }));
       this.legs.push({ hp, kn, s });
     }
+
+    // ---- what is inside him: the same thing Diane found inside the Hushaby. Something like an ear,
+    // warm and wet, that turns toward you. One in the split stomach, a small one in the chipped cheek.
+    this.listeners = [];
+    const ear = (size) => {
+      const g = new THREE.Group();
+      const lump = new THREE.Mesh(wetLump(size), mat.wet);
+      g.add(lump);
+      // the fold of an ear: a curl of flesh round a dark hollow
+      const curl = [];
+      for (let i = 0; i <= 10; i++) { const a = -0.4 + i * 0.5, r = size * (0.95 - i * 0.05); curl.push(V(Math.cos(a) * r, Math.sin(a) * r * 1.2, size * 0.55)); }
+      g.add(new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(curl), 24, size * 0.18, 6), mat.wet));
+      const hollow = new THREE.Mesh(new THREE.SphereGeometry(size * 0.3, 8, 6).scale(1, 1.3, 0.4), mat.mouthIn);
+      hollow.position.set(size * 0.05, size * 0.1, size * 0.7); g.add(hollow);
+      return g;
+    };
+    const belly = ear(0.016); belly.position.copy(T(0.12, -0.03, 1, 0.003).p); torso.add(belly);
+    const cheek = ear(0.0065); cheek.position.copy(H(0.64, -0.44, 0.63, -0.004).p); head.add(cheek);
+    this.listeners.push(belly, cheek);
+    this.mouthIn = mat.mouthIn;
     this.torso = torso; this.neck = neck; this.head = head;
 
     this.reset();
@@ -196,6 +346,7 @@ export class Thimble {
       this.rocker.rotation.x = Math.sin(this.rockPhase) * (0.03 + this.a * 0.1) * (this.u > 0 ? 0.4 : 1);
     }
     this.applyGlow(this.active ? 0.015 + 0.22 * smooth(0, 1, this.u) : 0);
+    this.updateListeners(dt, 1.2);
     return this.active && this.a >= 1;
   }
 
@@ -223,6 +374,8 @@ export class Thimble {
     }
     // gait: limbs cycle with distance; idle, a slow restless sway
     this.ph += step * L * 26 + dt * 0.6;
+    // the key in his back turns on its own, faster the more restless he is
+    this.key.rotation.z -= dt * (0.3 + this.a * 3.2);
     // head: a crooked tilt, with sudden jerks
     if ((this.twT -= dt) <= 0) { this.twT = 0.4 + Math.random() * 1.6; this.twitch = (Math.random() - 0.5) * 0.9; }
     this.twitch *= Math.exp(-dt * 5);
@@ -307,10 +460,27 @@ export class Thimble {
     }
   }
 
+  // The things inside him turn slowly toward you (even while he is frozen) and swell like breathing.
+  updateListeners(dt, rate) {
+    const cam = this.g.camera, t = this.g.time || 0;
+    const to = this._lt || (this._lt = new THREE.Vector3()), q = this._lq || (this._lq = new THREE.Quaternion());
+    for (let i = 0; i < this.listeners.length; i++) {
+      const l = this.listeners[i];
+      if (!l.parent) continue;
+      to.copy(cam.position);
+      l.parent.worldToLocal(to).sub(l.position).normalize();
+      to.z = Math.max(0.35, to.z); to.normalize(); // it can only turn so far inside the hole
+      q.setFromUnitVectors(UNIT_Z, to);
+      l.quaternion.slerp(q, Math.min(1, dt * rate));
+      l.scale.setScalar(1 + 0.08 * Math.sin(t * 2.3 + i * 1.7));
+    }
+  }
+
   applyGlow(v, eyes) {
     for (const m of this.mats) m.uniforms.uParams.value.z = v;
     const e = eyes ?? Math.max(0, this.a - 0.35) * (0.4 + 0.6 * this.pulse) * 0.9;
     this.eyeMat.uniforms.uParams.value.z = e;
+    this.holeMat.uniforms.uParams.value.z = e * 0.35;
   }
 
   // ---------------------------------------------------------------- the kill
@@ -348,6 +518,47 @@ export class Thimble {
     this.headYaw = 0;
     this.pose(1 - e, this.ph, e);
     this.applyGlow(0.22 + 0.3 * e, 0.6 + 0.4 * Math.abs(Math.sin(t * 17)));
+    this.key.rotation.z -= dt * 14;
+    this.updateListeners(dt, 6);
     return this.worldPos;
   }
 }
+
+// A small wet lump: a sphere pushed in and out by a few fixed bumps.
+function wetLump(r) {
+  const g = new THREE.SphereGeometry(r, 14, 10), p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i), z = p.getZ(i);
+    const k = 1 + 0.18 * Math.sin(x / r * 5.1 + 1.3) * Math.sin(y / r * 4.3) + 0.1 * Math.sin(z / r * 7.7 + y / r * 2.1);
+    p.setXYZ(i, x * k, y * k * 1.15, z * k * 0.8);
+  }
+  g.computeVertexNormals();
+  return g;
+}
+
+// Crazed porcelain glaze: a fine network of hairline cracks, dirt settled into them, darker low down.
+function crazingTexture() {
+  const c = document.createElement('canvas');
+  c.width = 512; c.height = 256;
+  const x = c.getContext('2d');
+  x.fillStyle = '#fff'; x.fillRect(0, 0, 512, 256);
+  let seed = 7;
+  const rnd = () => { seed = (seed * 16807) % 2147483647; return seed / 2147483647; };
+  x.lineCap = 'round';
+  for (let i = 0; i < 220; i++) {
+    let px = rnd() * 512, py = rnd() * 256, a = rnd() * Math.PI * 2;
+    x.strokeStyle = `rgba(70,62,54,${0.25 + rnd() * 0.35})`;
+    x.lineWidth = 0.6 + rnd() * 0.8;
+    x.beginPath(); x.moveTo(px, py);
+    for (let k = 0; k < 4 + rnd() * 6; k++) { a += (rnd() - 0.5) * 1.6; px += Math.cos(a) * (6 + rnd() * 14); py += Math.sin(a) * (6 + rnd() * 14); x.lineTo(px, py); }
+    x.stroke();
+  }
+  const grime = x.createLinearGradient(0, 0, 0, 256);
+  grime.addColorStop(0, 'rgba(0,0,0,0)'); grime.addColorStop(1, 'rgba(60,50,40,0.25)');
+  x.fillStyle = grime; x.fillRect(0, 0, 512, 256);
+  const t = new THREE.CanvasTexture(c);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+}
+
