@@ -821,7 +821,7 @@ export class Game {
       recatch: `He caught you again too soon. After you break free, stay away from him for ${this.diff.recatch} seconds.`,
       door_fight: 'The door gave way. Press each key the moment it appears.',
       window: 'He got in through the window. When you hear a tap on the glass, look at it and hold the mouse.',
-      thimble: `Nobody sang to Thimble. Wind the music box (${L('musicbox')}) before his shadow fills the wall.`,
+      thimble: `Nobody sang to Thimble. Turn round to check on him (he can't move while you watch), and wind the music box (${L('musicbox')}) before he reaches you.`,
     };
     if (c.startsWith('struggle:')) return `${T[c.slice(9)] || ''} And you didn't break free: tap ${L('left')} and ${L('right')} in turn, fast.`.trim();
     return T[c] || '';
@@ -1320,7 +1320,8 @@ export class Game {
     this.updateScare(dt);
     this.updateScareFX(dt);
     this.fadeV += (this.fadeTarget - this.fadeV) * Math.min(1, dt * 1.6);
-    fx.uFade.value = Math.max(this.fadeV, this.scareFx ? this.scareFx.black : 0);
+    this.blink = Math.max(0, (this.blink || 0) - dt); // a black blink (Thimble back in his chair)
+    fx.uFade.value = Math.max(this.fadeV, this.scareFx ? this.scareFx.black : 0, this.blink > 0 ? 1 : 0);
     this.flash *= Math.exp(-dt * 7);
     // Reduce flashing (accessibility): lightning, red flashes and colour fringing at ~30%
     const calm = this.settings.reduceFlash ? 0.3 : 1;

@@ -87,6 +87,7 @@ uniform float uFear;
 uniform float uBeat;
 uniform float uFade;
 uniform float uRed;
+uniform float uAgit; // Thimble's restlessness: a red throb with his heartbeat (a wash, stronger at the edges)
 uniform float uWhite;
 uniform float uCA;
 uniform float uGrain;
@@ -160,6 +161,7 @@ void main() {
   // void lift (never pure black - feels like ink, not a dead screen)
   col += vec3(0.010, 0.011, 0.014) * (0.6 + 0.4 * vig);
 
+  col += vec3(0.42, 0.0, 0.025) * uAgit * (0.25 + 0.75 * (1.0 - vig));
   col += vec3(0.75, 0.02, 0.0) * uRed;
   col = mix(col, vec3(1.0, 0.97, 0.93), uWhite);
 
@@ -225,6 +227,7 @@ export class Pipeline {
         uBeat: { value: 0 },
         uFade: { value: 0 },
         uRed: { value: 0 },
+        uAgit: { value: 0 },
         uWhite: { value: 0 },
         uCA: { value: 0.0035 },
         uGrain: { value: 0.06 },

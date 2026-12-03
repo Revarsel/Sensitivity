@@ -67,8 +67,7 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
     *Fix:* give the music box its own key (e.g. M, rebindable), and show both on the pause controls list. (S)
 11. **[Done] The door-fight bars are hard to read:** the danger gap bar is a 3 px line under the key. (Now: the whole key sequence in order, a 6 px bar with a caption, and fewer presses.)
     *Fix:* a thicker bar, or show the door's opening as an arc or meter around the key; flash red as it nears breaking. (S)
-12. **[Partly done] Thimble's state is hard to judge when you're looking elsewhere.** The heartbeat thud is the only cue. (Now his moonlit shadow is on the wall in front of the seat, behind the baby monitor, so it's in view whenever you aren't watching the door or window.)
-    *Fix:* keep the thud, but also let his red pulses reach the edge of your view (a faint red flicker at the screen edge on his side). Make the shadow catch the nightlight too, not only his own beats. (S–M)
+12. **[Done] Thimble's state is hard to judge when you're looking elsewhere.** The heartbeat thud now comes with a red throb on screen that grows stronger and faster with his restlessness, and you can turn round to see how far he has crept from his chair.
 13. **[Done] Hiding doesn't feel like hiding.** Inside the wardrobe the slats only frame part of the view.
     *Fix:* a slat mask over the whole view, muffled audio (a low-pass on the master bus while hidden), your own breathing louder, and a tighter vignette. (M)
 14. **[Done] Waking him on the first minute.** A knock in the living room, or near his chair, can wake him before the player has picked up the key or learned to sneak, which is a likely early death and a frustrated first impression.

@@ -402,7 +402,7 @@ export class House {
     at(15.9, 4.68, S, () => P.dresser(b, M, 1.1));
     this.rocker = buildGroup((g) => P.rockingChair(g, M));
     // in front of the north window, facing out of it (the holdout turns him to face you; he is then
-    // behind the seat, out of sight, and the moonlight throws his shadow onto the far wall)
+    // behind the seat; in the holdout Thimble climbs down from it and creeps toward you when you look away)
     this.rocker.position.set(13.75, 0, 0.75);
     this.rocker.rotation.y = Math.PI;
     this.root.add(this.rocker);

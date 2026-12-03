@@ -32,7 +32,7 @@ export const DEFAULTS = {
 // can hold it; struggle: progress per correct tap; react / push / rise: holdout window time, door push
 // speed and Thimble's agitation rate.
 export const DIFFICULTY = {
-  story: { hear: 0.8, wake: 1.4, recatch: 20, breath: 1.5, struggle: 1.3, react: 1.5, push: 0.6, rise: 0.7 },
+  story: { hear: 0.8, wake: 1.4, recatch: 20, breath: 1.5, struggle: 1.3, react: 1.5, push: 0.55, rise: 0.7 },
   normal: { hear: 1, wake: 1, recatch: 45, breath: 1, struggle: 1, react: 1, push: 1, rise: 1 },
   hard: { hear: 1.15, wake: 0.8, recatch: 90, breath: 0.8, struggle: 0.85, react: 0.8, push: 1.12, rise: 1.25 },
 };

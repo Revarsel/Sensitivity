@@ -40,9 +40,9 @@ const HOUR_SEC = 80;
 // fight: door push speed (gap/s) and pushes needed. react: seconds to get the shutters shut.
 // rise: Thimble's agitation per second.
 const PARAMS = [
-  { interval: 6.5, aggr: 0.45, delay: 3.7, push: 0.23, need: 7, react: 2.0, rise: 0.0105, leave: 0.45, wait: 6 },
-  { interval: 5.0, aggr: 0.6, delay: 3.0, push: 0.265, need: 8, react: 1.7, rise: 0.0135, leave: 0.35, wait: 5 },
-  { interval: 4.0, aggr: 0.76, delay: 2.4, push: 0.30, need: 9, react: 1.4, rise: 0.017, leave: 0.25, wait: 4 },
+  { interval: 5.5, aggr: 0.45, delay: 3.7, push: 0.23, need: 7, react: 2.0, rise: 0.0118, leave: 0.45, wait: 6 },
+  { interval: 4.3, aggr: 0.6, delay: 3.0, push: 0.265, need: 8, react: 1.7, rise: 0.0152, leave: 0.35, wait: 5 },
+  { interval: 3.4, aggr: 0.76, delay: 2.4, push: 0.30, need: 9, react: 1.4, rise: 0.0191, leave: 0.25, wait: 4 },
 ];
 const FIGHT_KEYS = ['forward', 'left', 'back', 'right']; // W A S D by default (rebindable)
 const PUSH_BACK = 0.07, WRONG_KEY = 0.05, WINDOW_HOLD = 2.4;
@@ -71,8 +71,7 @@ export class Holdout {
     this.doorYaw = Math.atan2(-(12.0 - seat.x), -(5.0 - seat.z));
     this.windowYaw = Math.atan2(-(16.9 - seat.x), -(2.5 - seat.z));
     const rk = game.house.rocker.position;
-    this.dollYaw = Math.atan2(-(rk.x - seat.x), -(rk.z - seat.z)); // behind you, just out of sight
-    this.shadowYaw = Math.atan2(-(15.6 - seat.x), -(4.9 - seat.z)); // his shadow, on the wall behind the monitor
+    this.dollYaw = Math.atan2(-(rk.x - seat.x), -(rk.z - seat.z)); // his chair, behind you
     this.thimble = new Thimble(game, game.house.rocker);
     this.echoes = [];
     // a sound of yours that reaches the window lights the glass, and whatever is outside it
@@ -113,9 +112,8 @@ export class Holdout {
     pl.fixedEyeY = this.seat.y;
     const center = this.centerYaw();
     pl.yaw = center;
-    // door on the right (-), window on the left (+). Thimble's rocker is behind you, past the window
-    // side, just beyond how far you can turn; you watch his shadow on the wall instead.
-    pl.lookLimits = { yawCenter: center, yawMin: -1.42, yawMax: 1.45, pitchMin: -1.1, pitchMax: 0.7 };
+    // door on the right, window on the left, Thimble's rocker behind you: you can turn all the way round
+    pl.lookLimits = { yawCenter: center, pitchMin: -1.1, pitchMax: 0.7 };
     pl.forcedLook = null;
     this.thimble.reset();
     this.thimble.begin(this.seat.x, this.seat.z);
@@ -199,7 +197,7 @@ export class Holdout {
 
     // ---- Thimble: restless unless sung to; at full agitation he comes for you
     if (this.mode === 'thimble') { this.updateThimbleKill(dt); return; }
-    if (this.thimble.update(dt, this.params.rise) && this.mode !== 'breach' && this.mode !== 'caughtWait') { this.thimbleKill(); return; }
+    if (this.thimble.update(dt, this.params.rise, !this.monitorUp) && this.mode !== 'breach' && this.mode !== 'caughtWait') { this.thimbleKill(); return; }
     if (this.drawn > 0) this.drawn -= dt;
 
     // ---- the door fight takes over the controls
@@ -254,7 +252,7 @@ export class Holdout {
     else if (!this.monitorUp) {
       if (this.holding === 'window') g.ui.setPrompt('Mouse', 'Holding the shutters');
       else if (dYaw(this.windowYaw) < 0.4) g.ui.setPrompt('Hold mouse', 'Hold the shutters closed', `<kbd>${input.label('knock')}</kbd>Knock to see out`);
-      else if (dYaw(this.shadowYaw) < 0.42) g.ui.setPrompt(input.label('musicbox'), this.thimble.singing ? 'The music box is playing' : this.songCool > 0 ? 'Wait for the music box' : 'Wind Thimble’s music box', 'He will hear it');
+      else if (this.thimble.watched) g.ui.setPrompt(input.label('musicbox'), this.thimble.singing ? 'The music box is playing' : this.songCool > 0 ? 'Wait for the music box' : 'Wind Thimble’s music box', 'He will hear it');
       // (not while the opening hint already says it)
       else if (this.time > 11.5) g.ui.setPrompt(input.label('monitor'), 'Raise the baby monitor');
       else g.ui.setPrompt(null);
@@ -705,30 +703,39 @@ export class Holdout {
     if (!this.sungOnce) { this.sungOnce = true; this.g.subtitle('Ellis', 'Shh. Shh. Not too loud…', 2.4); }
   }
 
+  // Thimble has had enough: your head is yanked round to him, he leaps onto your face and claws at it
   thimbleKill() {
-    const g = this.g;
+    const g = this.g, pl = g.player;
     this.mode = 'thimble';
-    this.killT = 0;
+    this.killT = 0; this.killScare = false;
     if (this.monitorUp) this.toggleMonitor();
     if (this.fight) { this.fight = null; g.ui.doorFight(false); }
     this.holding = null;
     g.ui.setPrompt(null);
+    g.hudHide = true;
+    this.thimble.startKill();
     const p = this.thimble.worldPos;
-    g.player.forcedLook = { x: p.x, y: p.y, z: p.z, speed: 9 };
-    g.audio.play('riser', { pos: p, gain: 0.8 });
-    // he is behind you: light him as you turn
-    g.sound({ x: p.x, z: p.z + 0.4, y: 1.0, radius: 2.6, strength: 1, color: PULSE.HUSH, source: 'world', euclid: true, speed: 8, hold: 2, tail: 1 });
+    pl.forcedLook = { x: p.x, y: p.y, z: p.z, speed: 30 }; // yanked, not turned
+    pl.roll += (Math.random() < 0.5 ? -1 : 1) * 0.22;
+    pl.shake = Math.max(pl.shake, 1.0);
+    g.audio.play('scare_stab', { gain: 0.6, rate: 0.7 });
+    g.audio.play('hush_wet', { pos: p, gain: 0.5, rate: 1.6 });
+    // light him as you come round
+    g.sound({ x: p.x, z: p.z, y: 0.6, radius: 2.2, strength: 1, color: PULSE.HUSH, source: 'world', euclid: true, speed: 20, hold: 1.5, tail: 0.6 });
   }
 
   updateThimbleKill(dt) {
-    const g = this.g;
+    const g = this.g, pl = g.player;
     this.killT += dt;
-    this.thimble.lunge(Math.min(1, this.killT / 0.9));
-    if (this.killT > 0.75 && !this.killScare) {
+    const LEAP = [0.16, 0.32];
+    this.thimble.updateKill(dt, this.killT, LEAP);
+    if (this.killT >= LEAP[0] && pl.forcedLook) pl.forcedLook = null; // he comes to you now
+    if (this.killT >= LEAP[1] - 0.04 && !this.killScare) {
       this.killScare = true;
       g.scareFX();
+      g.audio.play('drag', { gain: 0.5, rate: 2.2, reverb: 0 }); // porcelain fingers on your skin
     }
-    if (this.killT > 1.5) { this.killScare = false; this.mode = 'dead'; g.die(true, 'thimble'); }
+    if (this.killT > 1.1) { this.mode = 'dead'; g.die(true, 'thimble'); }
   }
 
   stopBreath() { if (this.breathLoop) { this.breathLoop.stop(0.3); this.breathLoop = null; } }

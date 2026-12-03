@@ -22,7 +22,7 @@ The title has two meanings. The world of the game is sensitive to *you*: every s
 |---|---|---|
 | 1995 | Hushaby TV commercial airs: *"Hush-a-bye, Hushaby, close your eyes and don't you cry."* | TV commercial |
 | 1996 | The Marsh family has a Hushaby (Mr. Hush) for June and a porcelain rocking doll, **Thimble**, that came in the same box. | Diane's journal, Oct 1996 |
-| Oct 1996 | Diane forgets Thimble's bedtime song for one night. By morning his chair faces June's bed and his shadow reaches the ceiling. June: *"He doesn't like it quiet. When it's quiet he gets big."* | Diane's journal, Oct 1996 |
+| Oct 1996 | Diane forgets Thimble's bedtime song for one night. By morning his chair faces June's bed, empty, and he is on the floor beside her pillow; nobody moved him. June: *"He doesn't like it quiet. When it's quiet he gets big."* | Diane's journal, Oct 1996 |
 | **Nov 7, 1996** | **June Marsh, 6, vanishes** from her bedroom around 3:00 AM. Diane woke to humming. The window was latched from inside and the door locked; Diane didn't lock it. The Hushaby is gone too. Diane swears it was "taller than the door." Ellis, 8, heard nothing: *"It only hums for me."* | Missing person report, case 96-1107 |
 | Mar 3, 1997 | Cradle sends a "voluntary return notice" for Hushaby models HB-1 to HB-4. Technicians will collect them *at night, while your child is asleep*. If you hear humming in your walls, "this is a known issue." | Cradle & Co. return notice |
 | Mar 12, 1997 | A Cradle man comes to the door at 2 AM with a van, asking if "it" is still in the house. Ellis has stopped talking and sits with his ear to June's door: *"She's humming back."* Diane takes the batteries out of everything. | Diane's journal |
@@ -73,7 +73,8 @@ A plush bear grown to about 2.6 m. Button eyes sewn shut with black thread, so *
 Cradle's porcelain **rocking companion**, sold with the Hushaby: a boy doll in a sailor romper with a cracked face, glass eyes and arms too long. He lives in June's rocking chair.
 - *"Thimble sleeps when your child sleeps. Thimble wakes when the house is quiet."*
 - He **must be sung to sleep every night**: wind the music box and let it play to the end.
-- If the song is missed he grows restless. **His shadow grows larger than he is**, and the rocking chair turns to face the bed.
+- If the song is missed he grows restless and **leaves his chair**: the rocking chair turns to face the bed and he is found somewhere he was not put. The care card: *"Thimble is shy. He will never move while someone is watching him."*
+- **He only moves when nobody is looking.** In the holdout he climbs down from his chair and creeps across the floor toward Ellis whenever Ellis looks away, freezing the instant he is seen. The music box puts him back in his chair between one blink and the next.
 - The music box plays **the same lullaby as the Hushaby**: *"They are meant to be together."* Which is why singing to Thimble brings Mr. Hush.
 
 ### The lullaby

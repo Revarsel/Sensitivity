@@ -29,7 +29,8 @@ export const DOCS = {
 <ul>
 <li>Thimble must be sung to sleep every night. Wind the enclosed music box and let it play to the end.</li>
 <li>The music box plays the same lullaby as your Hushaby. They are meant to be together.</li>
-<li>If Thimble seems restless, or his shadow seems larger than he is, the song was missed. Play it again at once.</li>
+<li>If Thimble seems restless, or is not where you left him, the song was missed. Play it again at once.</li>
+<li>Thimble is shy. He will never move while someone is watching him.</li>
 <li>Do not leave Thimble facing the bed.</li>
 </ul>
 <p class="sign">Rock-a-bye. We're listening.<br><span>Cradle &amp; Co. &middot; Harrow Falls &middot; Porcelain. Not for children under 3.</span></p>`,
@@ -40,7 +41,7 @@ export const DOCS = {
     place: 'June’s room',
     body: `<p class="date">October 1996</p>
 <p>The doll came in the same box as the bear. Thimble. June won't sleep until he's had his song. Every night: wind the music box, let it play right to the end, kiss the bear, kiss the doll. If I'm tired and stop it early, she cries until I start it again.</p>
-<p>Tuesday I forgot. Ellis had a fever and I was up with him all night. In the morning the rocking chair was turned to face her bed, and his shadow went all the way up the far wall to the ceiling. The lamp was off. It was only the moon through her window.</p>
+<p>Tuesday I forgot. Ellis had a fever and I was up with him all night. In the morning the rocking chair was turned to face her bed, and the chair was empty. Thimble was on the floor beside her pillow, looking up at her. Nobody had moved him. I would have heard.</p>
 <p>June said, "He doesn't like it quiet, Mama. When it's quiet he gets big." Then she said the bear always comes when the song plays.</p>
 <p>I didn't ask her what she meant. I wish I had.</p>`,
   },
