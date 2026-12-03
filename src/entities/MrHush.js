@@ -4,10 +4,13 @@ import { resolveCircle } from '../core/Collision.js';
 // keep his body out of walls and furniture (a safety net: the nav grid already keeps paths clear).
 // Radii stay inside the nav margins so the two never fight. Low furniture only needs his legs' width.
 const BODY_R = 0.46, LEGS_R = 0.3, LOW_Y = 1.05;
-// A closed door on his way: he stops DOOR_STOP m short of its centre, waits, then opens it and walks on
-// once it is DOOR_PASS rad open. Casual (DOOR_WAIT s, slow swing); when hunting, or when it was just
-// shut on him, quicker (DOOR_WAIT_HUNT s, faster swing, a louder knock off the stop).
-const DOOR_STOP = 1.25, DOOR_WAIT = 1.5, DOOR_WAIT_HUNT = 1.0, DOOR_PASS = 0.95;
+// A door on his way that isn't open enough for him (under DOOR_PASS rad): he stops DOOR_STOP m short
+// of its centre, waits, then pushes it open with one paw and walks on once it is DOOR_PASS open. Casual
+// (DOOR_WAIT s, slow swing); when hunting, or when it was just shut on him, quicker (DOOR_WAIT_HUNT s,
+// faster swing, a louder knock off the stop). A half-open door: the wait scales with how shut it is
+// (at least DOOR_WAIT_MIN) and it swings on from where it is, so it takes less time.
+const DOOR_STOP = 1.25, DOOR_WAIT = 1.5, DOOR_WAIT_HUNT = 1.0, DOOR_WAIT_MIN = 0.2, DOOR_PASS = 0.95;
+const DOOR_PUSH = 0.45; // arm reach while pushing a door (the paw meets the panel ~1.2 m out)
 // hiding-spot checks: how long he stands at the spot (longer if he heard you get in)
 const CHECK_TIME = 2.6, HEARD_CHECK = 3.6;
 const CLEARED_FOR = 30; // seconds a spot he found empty stays off his list
@@ -508,29 +511,31 @@ export class MrHush {
   // walks on once it is open enough, so he never passes through the panel. Hunting, or shut in his
   // face, he waits less and it swings faster with a dull knock off the stop. Nothing dramatic.
   openDoors(dt) {
-    const g = this.g, prev = this.doorWait;
+    const g = this.g, prev = this.doorWait, P = this.m.pose;
     this.doorWait = null;
     if (this.doorStop) {
       const S = this.doorStop, d = S.d;
       const gone = !this.doorIds.includes(d.id) || ['grab', 'stunned', 'dormant', 'scripted'].includes(this.state);
       if (gone) this.doorStop = null;
-      else if (S.t >= 0) { // waiting to open it
+      else if (S.t >= 0) { // waiting, then the paw comes up to the panel
         S.t += dt;
-        if (!d.isClosed && !d.moving) this.doorStop = null; // someone else opened it
+        if (d.angle >= DOOR_PASS || (d.moving && d.target > d.angle)) this.doorStop = null; // someone else opened it
         else if (S.t >= S.wait) {
           S.t = -1;
-          d.setTarget(true, S.fast ? 5.2 : 2.6, this.x, this.z);
+          const shut = d.isClosed;
+          d.setTarget(true, S.fast ? 5.2 : 2.6, this.x, this.z); // from where it is: a half-open door is done sooner
           const c = d.center(), at = { x: c.x, y: 1.0, z: c.z };
-          g.audio.play('door_latch', { pos: at, gain: 0.7 });
-          g.audio.play(S.fast ? 'door_creak_fast' : 'door_creak_slow', { pos: { x: c.x, y: 1.2, z: c.z }, gain: S.fast ? 0.9 : 0.7 });
-          if (S.fast) g.audio.play('knock', { pos: at, gain: 0.55, rate: 0.6, delay: 0.3 }); // off the stop
-          g.sound({ x: c.x, z: c.z, radius: S.fast ? 5 : 3.8, source: 'hush', color: PULSE.HUSH, strength: S.fast ? 0.85 : 0.7 });
+          if (shut) g.audio.play('door_latch', { pos: at, gain: 0.7 });
+          g.audio.play(S.fast ? 'door_creak_fast' : 'door_creak_slow', { pos: { x: c.x, y: 1.2, z: c.z }, gain: (S.fast ? 0.9 : 0.7) * (0.5 + 0.5 * S.shut) });
+          if (S.fast) g.audio.play('knock', { pos: at, gain: 0.55, rate: 0.6, delay: 0.3 * S.shut }); // off the stop
+          g.sound({ x: c.x, z: c.z, radius: (S.fast ? 5 : 3.8) * (0.6 + 0.4 * S.shut), source: 'hush', color: PULSE.HUSH, strength: S.fast ? 0.85 : 0.7 });
           d.shutAt = null;
         }
-        if (this.doorStop) this.doorWait = d;
-      } else if (d.angle < DOOR_PASS && d.target > d.angle) this.doorWait = d; // opening: wait until he fits
+        if (this.doorStop) { this.doorWait = d; S.arm = DOOR_PUSH * Math.min(1, Math.max(0, (S.t - (S.wait - 0.45)) / 0.45)); }
+      } else if (d.angle < DOOR_PASS && d.target > d.angle) { this.doorWait = d; S.arm = DOOR_PUSH; } // pushing: wait until he fits
       else this.doorStop = null;
-      if (this.doorStop || this.doorWait) return;
+      if (this.doorStop) { const r = [0, 0]; r[S.armI] = S.arm; P.reachArm = r; return; }
+      P.reachArm = null; // done pushing (the arm springs back down)
     }
     for (const d of g.house.doors) {
       if (!d.hushCanOpen || !this.doorIds.includes(d.id)) continue;
@@ -540,11 +545,16 @@ export class MrHush {
       if (Math.hypot(c.x - this.x, c.z - this.z) >= DOOR_STOP) continue;
       const closing = d.moving && d.target < d.angle;
       if (closing && d.bumpAt == null) { this.doorWait = d; continue; } // being shut in front of him
-      if (!d.isClosed || d.moving) continue;
+      if (d.angle >= DOOR_PASS || d.moving) continue; // open enough, or already swinging open
       const shutOnHim = d.shutAt != null && g.time - d.shutAt < 4;
       const fast = this.state === 'hunt' || shutOnHim;
-      this.doorStop = { d, t: 0, wait: fast ? DOOR_WAIT_HUNT : DOOR_WAIT, fast };
-      if (prev !== d) this.sniff(0.5);
+      const shut = Math.min(1, 1 - d.angle / DOOR_PASS); // 1 = closed, toward 0 = nearly open enough
+      // push with the paw on the latch side: the arm on the same side of him as the panel's free edge
+      const rot = d.rotation, tx = d.hinge.x + Math.cos(rot) * d.width, tz = d.hinge.y - Math.sin(rot) * d.width;
+      const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
+      const cross = fx * (tz - this.z) - fz * (tx - this.x);
+      this.doorStop = { d, t: 0, wait: Math.max(DOOR_WAIT_MIN, (fast ? DOOR_WAIT_HUNT : DOOR_WAIT) * shut), fast, shut, arm: 0, armI: cross > 0 ? 0 : 1 };
+      if (prev !== d && shut > 0.6) this.sniff(0.5);
       this.doorWait = d;
       return;
     }
