@@ -2,7 +2,7 @@ import { buildBank } from './SoundBank.js';
 import { midiHz, SR, rng } from './dsp.js';
 
 // sounds turned down by the "Reduce sudden loud sounds" setting
-const LOUD = new Set(['jumpscare', 'shriek', 'hush_wet', 'riser', 'door_slam', 'boom', 'bottle_shatter', 'glass', 'thunder', 'swell', 'gasp']);
+const LOUD = new Set(['jumpscare', 'shriek', 'hush_wet', 'riser', 'door_slam', 'boom', 'bottle_shatter', 'glass', 'thunder', 'swell', 'gasp', 'scare_tail', 'scare_stab']);
 
 // The lullaby: D minor, 3/4. [midi, beats]
 export const LULLABY = [

@@ -112,7 +112,7 @@ Other visual pieces:
   - **Push-out:** every frame his body is pushed out of walls and furniture as a safety net for stumbles, corners and teleports.
   - **His chair:** Mom's armchair is stretched so he actually sits in it.
 - **Grab placement:** when he grabs you, he's always placed 1.15 m in front of you on a clear spot with no wall between. This keeps his face in view and the camera steady.
-- **The jumpscare** (any grab, and the holdout catch): the camera snaps to his face in about 0.1 s while he lunges from 0.9 m, so his teeth fill the screen. The field of view punches in 22° and springs back within about a second, his head thrashes, the screen flashes white and red and warps for a moment, and a scream (detuned, band-passed saw waves) plays over the jumpscare sting and a wet tearing sound. *Reduce flashing* cuts the flash, warp, zoom and shake.
+- **The jumpscare** (any grab, the holdout catch, and Thimble): the camera snaps to his face in about 0.1 s while he lunges from 0.9 m, lit red so his teeth fill the screen. For about 0.7 s the screen strobes, white and red flashes with single black frames between them, and every flash re-lights his face, warps the lens, jolts the camera sideways and adds to a heavy shake. The field of view punches in 22° and springs back within about a second while his head thrashes. The sound is layered rather than one note: a sub-bass slam, a sour metallic clang, a burst of noise and a glitching stutter, the scream on top, a scraping metal tail underneath, a click on each flash, and then your own heartbeat. *Reduce flashing* keeps one soft flash and no black frames; *Reduce sudden loud sounds* tames the audio.
 
 ---
 

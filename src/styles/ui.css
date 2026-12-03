@@ -475,7 +475,8 @@ input[type=range].slider:hover::-webkit-slider-thumb { background: var(--blood);
 /* ------------------------------------------------------------------ HUD */
 #hud { position: fixed; inset: 0; z-index: 1; pointer-events: none; opacity: 0; transition: opacity 0.8s; }
 #hud.on { opacity: 1; }
-#hud.on.dim, #hud.on.monitoring { opacity: 0; transition: opacity 0.25s; }
+#hud.on.monitoring { opacity: 0; transition: opacity 0.25s; }
+#hud.on.dim { opacity: 0; transition: opacity 0.03s; } /* the jump scare: gone at once */
 #hud.tapeonly { opacity: 1; z-index: 3; }
 #hud.tapeonly > *:not(#subs):not(#tape) { display: none; }
 #hud.tapeonly #tape { right: 50%; bottom: 50%; width: 300px; transform: translate(50%, 30%); }

@@ -640,9 +640,7 @@ export class Holdout {
     this.thimble.lunge(Math.min(1, this.killT / 0.9));
     if (this.killT > 0.75 && !this.killScare) {
       this.killScare = true;
-      g.audio.play('jumpscare', { gain: 1.0, reverb: 0.2 });
-      g.redFlash = 1;
-      g.player.shake = 1.4;
+      g.scareFX();
     }
     if (this.killT > 1.5) { this.killScare = false; this.mode = 'dead'; g.die(true, 'thimble'); }
   }

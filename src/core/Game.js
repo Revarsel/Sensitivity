@@ -29,6 +29,9 @@ const GRAB_DIST = 1.15;
 // strength of the faint glow around the player (RevealMaterial near-field, 3 m)
 const NEAR_GLOW = 0.07;
 
+// the jump scare's strobe: flash times in seconds (even = white, odd = red then a black frame)
+const SCARE_STROBE = [0, 0.09, 0.2, 0.33, 0.5, 0.72];
+
 export class Game {
   constructor(canvas, uiRoot) {
     this.canvas = canvas;
@@ -423,7 +426,7 @@ export class Game {
     this.state = 'play';
     this.resetPause();
     // a scare cut short by death or a restart must not leave the HUD dimmed or the view zoomed
-    this.scare = null; this.ui.hudDim(false); this.camera.fov = this.settings.fov; this.camera.updateProjectionMatrix();
+    this.scare = null; this.scareFx = null; this.ui.hudDim(false); this.camera.fov = this.settings.fov; this.camera.updateProjectionMatrix();
     this.ui.hud(true);
     this.chapter.start(cp);
     if (cp !== 'holdout') this.checkpoint(cp, true);
@@ -854,16 +857,58 @@ export class Game {
     this.scare = { t: 0, lunge: lunge && d > 0.95, dx: dx / d, dz: dz / d, near: 0.9 };
     if (this.scare.lunge) { h.x = pl.pos.x + this.scare.dx * 0.9; h.z = pl.pos.z + this.scare.dz * 0.9; h._sync(); }
     if (pl.forcedLook) pl.forcedLook.speed = 60; // snap, don't turn (faceHush keeps it fast for 0.15 s)
-    this.audio.play('jumpscare', { gain: 1.0, reverb: 0.2 });
-    this.audio.play('shriek', { gain: 0.85, reverb: 0.15 });
-    this.audio.play('hush_wet', { gain: 0.8 });
-    this.redFlash = 1;
-    this.whiteFlash = 0.85;
-    this.distort = 0.2;
-    pl.shake = 1.6;
+    this.scareFX(true);
     h.m.pose.jaw = 1;
     this.ui.clearHint();
     this.ui.hudDim(true); // nothing between you and his face until the struggle prompt
+  }
+
+  // The scare itself, shared by his grab, the holdout catch and Thimble's kill: a layered hit (sub slam,
+  // sour metal clang, noise blast, glitch stutter) with the shriek, a scraping tail and a heartbeat after;
+  // a strobe of white and red flashes with black cut frames between, a camera jolt and lens warp on
+  // each flash, and heavy shake. Reduce flashing keeps only the first, softened flash; Reduce sudden
+  // loud sounds tames the audio (Audio LOUD).
+  scareFX(onHush = false) {
+    const pl = this.player;
+    this.scareFx = { t: 0, i: 0, black: 0, onHush };
+    this.lightScare();
+    this.audio.play('jumpscare', { gain: 1.0, reverb: 0.2 });
+    this.audio.play('shriek', { gain: 0.85, reverb: 0.15, delay: 0.03 });
+    this.audio.play('hush_wet', { gain: 0.8, delay: 0.05 });
+    this.audio.play('scare_tail', { gain: 0.7, reverb: 0.3, delay: 0.12 });
+    this.audio.play('heart_lub', { bus: 'self', gain: 1, rate: 0.45, delay: 1.05, reverb: 0 });
+    this.audio.play('heart_dub', { bus: 'self', gain: 0.8, rate: 0.47, delay: 1.25, reverb: 0 });
+    this.redFlash = 1;
+    this.distort = 0.3;
+    pl.shake = 2.0;
+  }
+
+  // light his face red (he'd otherwise be a dark outline in your face). Source 'hush': he never hears it.
+  lightScare(k = 1) {
+    if (!this.scareFx?.onHush) return;
+    const p = this._headTmp || (this._headTmp = new THREE.Vector3());
+    this.hush.m.head.getWorldPosition(p);
+    this.sound({ x: p.x, z: p.z, y: p.y, radius: 2.6, strength: k, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 30, hold: 0.5, tail: 0.6, visual: true });
+  }
+
+  updateScareFX(dt) {
+    const F = this.scareFx;
+    if (!F) return;
+    const calm = this.settings.reduceFlash, pl = this.player;
+    F.t += dt;
+    while (F.i < SCARE_STROBE.length && F.t >= SCARE_STROBE[F.i]) {
+      const k = F.i++, fade = 1 - k / SCARE_STROBE.length;
+      if (!calm || k === 0) {
+        if (k % 2 === 0) { this.whiteFlash = 0.1 + 0.9 * fade; if (k > 0) this.lightScare(0.7 * fade + 0.3); }
+        else { this.redFlash = 1; if (!calm) F.black = 1; } // red, then a cut to black
+      }
+      this.distort = Math.max(this.distort, 0.3 * fade);
+      pl.shake = Math.max(pl.shake, 1.2 + fade);
+      pl.roll += (Math.random() < 0.5 ? -1 : 1) * 0.1 * fade * (calm ? 0.3 : 1); // the camera jolts sideways
+      if (k > 0) this.audio.play('scare_stab', { gain: 0.15 + 0.5 * fade, rate: 0.9 + Math.random() * 0.3, reverb: 0 });
+    }
+    F.black = Math.max(0, F.black - dt * 20); // a frame or two
+    if (F.t > 1.6) this.scareFx = null;
   }
 
   updateScare(dt) {
@@ -1273,8 +1318,9 @@ export class Game {
   updateFX(dt) {
     const fx = this.pipeline.fx;
     this.updateScare(dt);
+    this.updateScareFX(dt);
     this.fadeV += (this.fadeTarget - this.fadeV) * Math.min(1, dt * 1.6);
-    fx.uFade.value = this.fadeV;
+    fx.uFade.value = Math.max(this.fadeV, this.scareFx ? this.scareFx.black : 0);
     this.flash *= Math.exp(-dt * 7);
     // Reduce flashing (accessibility): lightning, red flashes and colour fringing at ~30%
     const calm = this.settings.reduceFlash ? 0.3 : 1;

@@ -279,19 +279,57 @@ export function buildBank(ctx) {
     put('kids_far', D.normalize(D.fadeOut(z, 0.8), 0.5));
   }
   {
-    // the jump scare
+    // the jump scare hit: not a chord. A sub-bass slam, an inharmonic metal clang ring-modulated into
+    // something sour, a noise blast, and a glitching stutter in the first half second. Each layer is
+    // levelled on its own before the mix (an unlevelled resonator once drowned it all in one buzz).
     const r = R();
-    const sec = 2.2;
+    const sec = 2.4;
     const x = D.buf(sec);
-    for (const f0 of [311, 466, 622, 933, 1245, 1661]) {
-      const o = D.osc(sec, (t) => f0 * (1 - 0.32 * t / sec) * (1 + 0.04 * Math.sin(t * 2 * Math.PI * 23)), (t) => Math.exp(-t / 0.9) * Math.min(1, t / 0.008), 'saw');
-      D.mix(x, o, 0.22);
+    // sub slam: a sine dropping 140 -> 34 Hz, plus a short resonant body
+    const sub = D.osc(0.9, (t) => 34 + 106 * Math.exp(-t * 9), (t) => Math.min(1, t / 0.003) * Math.exp(-t / 0.3));
+    D.mix(sub, D.normalize(D.env(D.modal(D.env(D.brown(Math.floor(0.05 * SR), r), 0.001, 0.02), [[41, 0.25, 1], [63, 0.18, 0.6], [97, 0.12, 0.3]], 0.9), 0.001, 0.3), 1), 0.7);
+    D.mix(x, D.normalize(sub, 0.9), 1);
+    // metal: twelve inharmonic partials, each bent down and dying at its own rate
+    const metal = D.buf(sec);
+    for (let i = 0; i < 12; i++) {
+      const f0 = 180 * Math.pow(1.53 + r() * 0.2, i * 0.62) * (1 + (r() - 0.5) * 0.08);
+      const dec = 0.2 + r() * 0.7, bend = 0.12 + r() * 0.3, shape = i % 3 ? 'sine' : 'saw';
+      D.mix(metal, D.osc(sec, (t) => f0 * (1 - bend * Math.min(1, t / 1.4)), (t) => Math.min(1, t / 0.004) * Math.exp(-t / dec), shape), 1 / (1 + i * 0.12));
     }
-    D.mix(x, D.env(D.biquad(D.white(x.length, r), 'hp', 900), 0.002, 0.45), 0.7);
-    const boom = D.modal(D.env(D.brown(Math.floor(0.05 * SR), r), 0.001, 0.02), [[38, 0.9, 1], [57, 0.6, 0.6]], sec);
-    D.mix(x, boom, 1.4);
-    D.softclip(x, 3.2);
+    for (let i = 0; i < metal.length; i++) metal[i] *= 0.55 + 0.45 * Math.sin(2 * Math.PI * 47 * i / SR); // ring mod: sour beating
+    D.mix(x, D.normalize(metal, 0.7), 1);
+    // noise blast, bright then dark
+    D.mix(x, D.normalize(D.env(D.biquad(D.white(x.length, r), 'hp', 1100), 0.001, 0.25), 0.6), 1);
+    D.mix(x, D.normalize(D.env(D.biquad(D.white(x.length, r), 'bp', 420, 0.8), 0.002, 0.5), 0.4), 1);
+    // glitch stutter: chopped bursts at an uneven rate between 0.12 and 0.6 s
+    for (let t = 0.12; t < 0.6; t += 0.035 + r() * 0.05) {
+      const b = D.normalize(D.biquad(D.white(Math.floor(0.022 * SR), r), 'bp', 700 + r() * 2600, 1.5), 1);
+      D.mix(x, D.env(b, 0.001, 0.008), 0.5 * (1 - t / 0.7), t);
+    }
+    D.softclip(x, 1.8);
     put('jumpscare', D.normalize(x, 1.0));
+  }
+  {
+    // the tail under it: a bowed metal scrape (stick-slip) sliding down, over a detuned low drone
+    const r = R();
+    const sec = 2.8;
+    const x = D.buf(sec);
+    const sc = D.stickSlip(sec, (t) => 520 - 300 * (t / sec) + 60 * Math.sin(t * 13), r, 0.5);
+    const y = D.biquad(D.biquad(sc, 'bp', 1900, 3), 'bp', 2600, 2);
+    D.mix(x, D.env(y, 0.06, 1.1), 0.9);
+    for (const [f, g] of [[49, 0.5], [51.7, 0.45], [73.5, 0.3], [103, 0.2]]) D.mix(x, D.osc(sec, () => f, (t) => Math.min(1, t / 0.15) * Math.exp(-t / 1.3), 'saw'), g);
+    D.softclip(D.biquad(x, 'lp', 3500), 2);
+    put('scare_tail', D.normalize(D.fadeOut(x, 0.6), 0.75));
+  }
+  for (let v = 0; v < 3; v++) {
+    // a strobe stab: a short crushed burst of static and a click, one per flash
+    const r = R();
+    const x = D.buf(0.12);
+    const n = D.white(x.length, r);
+    for (let i = 0; i < n.length; i++) n[i] = Math.round(n[i] * 3) / 3; // crushed
+    D.mix(x, D.env(D.biquad(n, 'bp', 1500 + v * 900, 1.2), 0.001, 0.05), 1);
+    D.mix(x, D.osc(0.04, () => 90 + v * 30, (t) => Math.exp(-t / 0.012)), 0.8);
+    put('scare_stab', D.normalize(x, 0.7));
   }
   {
     // a torn, wet shriek layered on the jump scare: wavering detuned throats through vocal formants
