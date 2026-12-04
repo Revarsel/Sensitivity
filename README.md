@@ -15,6 +15,8 @@ npm run build      # production build in dist/
 npm run preview    # serve the production build
 ```
 
+`/sounds.html` (on the dev server or the deployed site) is a sound test page: every sound in the game, playable on its own or in scenes, with a notes field for a listening pass.
+
 Use a desktop browser with WebGL2 (Chrome, Edge, Firefox or Safari 16+). Headphones are strongly recommended, because the audio is positional and much of the game is heard rather than seen.
 
 ## Controls

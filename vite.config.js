@@ -6,5 +6,9 @@ export default defineConfig({
   build: {
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
+    rollupOptions: {
+      // the game, and the sound test page (sounds.html: every sound, with notes for a listening pass)
+      input: { main: 'index.html', sounds: 'sounds.html' },
+    },
   },
 });

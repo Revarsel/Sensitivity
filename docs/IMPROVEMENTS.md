@@ -110,7 +110,7 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
 
 ## 5. Audio
 
-29. **The mix hasn't been checked by human ears.** Everything is procedural and positioned with HRTF (good for headphones), but the relative loudness of footsteps, the humming, jumpscares and ambience needs a listening pass. Watch especially for very loud spikes. (M)
+29. **The mix hasn't been checked by human ears.** (Tool ready: `sounds.html`, a sound test page with notes you can copy out.) Everything is procedural and positioned with HRTF (good for headphones), but the relative loudness of footsteps, the humming, jumpscares and ambience needs a listening pass. Watch especially for very loud spikes. (M)
 30. **Tapes have no voices.** Subtitles over hiss work, but a filtered, wordless "voice texture" (formant-shaped noise following the subtitle rhythm) would sell them without recording anyone. Real voice acting would be better still (already on the "later" list). (M)
 31. **Evidence and story stingers.** A soft chime when an item lights up, a distinct sting when you collect a tape, a low swell when an objective changes. These help clarity too (#8). (S)
 32. **[Done] Hiding needs its own soundscape:** muffled world, louder heartbeat and breath (see #13). (S)

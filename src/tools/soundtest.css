@@ -1,0 +1,48 @@
+/* Sound test page (sounds.html). Uses the game's tokens and fonts; scrolls, unlike the game. */
+html, body.soundtest { overflow: auto; height: auto; user-select: text; }
+body.soundtest { background: var(--void); color: var(--bone); font-family: var(--mono); font-size: 13px; line-height: 1.45; }
+.st { max-width: 1180px; margin: 0 auto; padding: 28px 16px 80px; }
+.st h1 { font-family: var(--serif); font-weight: 400; font-size: 34px; margin: 0 0 4px; letter-spacing: 0.01em; }
+.st h2 { font-family: var(--serif-sc); font-weight: 400; font-size: 20px; margin: 34px 0 10px; color: var(--bone); border-bottom: 1px solid var(--ash); padding-bottom: 6px; }
+.st .lede { color: var(--bone-dim); max-width: 760px; margin: 0 0 18px; font-family: var(--serif); font-size: 16px; }
+.st .muted { color: var(--bone-dim); }
+.st button {
+  font: inherit; color: var(--bone); background: var(--ink); border: 1px solid var(--ash);
+  padding: 4px 10px; cursor: pointer; min-height: 28px;
+}
+.st button:hover { border-color: var(--bone-dim); }
+.st button:active, .st button.on { background: var(--oxblood); border-color: var(--blood); }
+.st button.big { font-size: 15px; padding: 10px 18px; }
+.st select, .st input[type=text], .st textarea {
+  font: inherit; color: var(--bone); background: var(--ink); border: 1px solid var(--ash); padding: 3px 6px;
+}
+.st input[type=range] { accent-color: var(--blood); width: 120px; vertical-align: middle; }
+.st label { display: inline-flex; gap: 6px; align-items: center; margin-right: 14px; white-space: nowrap; }
+.st .bar {
+  position: sticky; top: 0; z-index: 5; background: var(--void); border-bottom: 1px solid var(--ash);
+  padding: 10px 0; display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: center;
+}
+.st .bar .val { min-width: 38px; display: inline-block; color: var(--bone-dim); }
+.st .row {
+  display: grid; grid-template-columns: 150px 1fr 260px; gap: 10px; align-items: center;
+  padding: 7px 0; border-bottom: 1px solid #16171b;
+}
+.st .row .name { color: var(--bone); }
+.st .row .name small { display: block; color: var(--bone-dim); font-size: 11px; }
+.st .vars { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.st .var { display: inline-flex; flex-direction: column; gap: 2px; align-items: stretch; width: 112px; }
+.st .var canvas { width: 110px; height: 26px; background: var(--ink); border: 1px solid #1d1e23; display: block; }
+.st .var .meta { font-size: 10px; line-height: 1.3; color: var(--bone-dim); }
+.st .var .meta.hot { color: var(--blood); }
+.st .note { width: 100%; }
+.st .scene { border: 1px solid var(--ash); padding: 12px 14px; margin: 10px 0; }
+.st .scene h3 { margin: 0 0 4px; font-family: var(--serif); font-weight: 400; font-size: 18px; }
+.st .scene p { margin: 0 0 8px; color: var(--bone-dim); font-family: var(--serif); font-size: 15px; }
+.st .scene .ctl { display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: center; }
+.st .scene .note { margin-top: 8px; }
+.st .gate { margin: 40px 0; }
+.st textarea.export { width: 100%; min-height: 160px; margin-top: 8px; }
+@media (max-width: 760px) {
+  .st .row { grid-template-columns: 1fr; }
+  .st .var canvas { width: 90px; }
+}
