@@ -280,12 +280,16 @@ export function buildBank(ctx) {
     // a gasp for air: a sharp, full intake. Air across the whole top end, a throat band and a little
     // low chest under it
     const r = R();
-    const n = Math.floor(0.6 * SR);
+    const n = Math.floor(0.8 * SR);
     const g = D.normalize(D.biquad(D.biquad(D.white(n, r), 'hp', 1200), 'lp', 9000), 1);
     D.mix(g, D.normalize(D.biquad(D.pink(n, r), 'bp', 1400 + v * 300, 0.6), 1), 0.7);
     D.mix(g, D.normalize(D.biquad(D.pink(n, r), 'bp', 520, 0.8), 1), 0.35);
-    for (let i = 0; i < n; i++) { const t = i / SR; g[i] *= Math.min(1, t / 0.035) * Math.exp(-Math.max(0, t - 0.035) / 0.2); }
-    put('gasp', D.normalize(D.fadeOut(g, 0.08), 0.7));
+    // swell in over 0.14 s (smooth, no plosive edge), peak, then a long fall
+    for (let i = 0; i < n; i++) {
+      const t = i / SR, u = Math.min(1, t / 0.14);
+      g[i] *= u * u * (3 - 2 * u) * Math.exp(-Math.max(0, t - 0.14) / 0.3);
+    }
+    put('gasp', D.normalize(D.fadeOut(g, 0.15), 0.7));
   }
 
   // ---------------------------------------------------------------- Mr Hush
@@ -301,6 +305,18 @@ export function buildBank(ctx) {
     D.mix(x, drag, 0.2, 0.05);
     put('hush_step', D.normalize(D.fadeOut(x, 0.15), 0.95));
   }
+  // the first growl (one detuned saw note through a throat filter), kept as a layer under the three
+  // voices below at 20%
+  const oldGrowl = (() => {
+    const r = R();
+    const sec = 1.7;
+    const x = D.osc(sec, (t) => 52 + 8 * Math.sin(t * 3), (t) => (0.55 + 0.45 * Math.sin(t * 2 * Math.PI * 17)) * Math.sin(Math.PI * Math.min(1, t / sec)) ** 0.5, 'saw');
+    D.biquad(x, 'lp', 520, 0.9);
+    D.mix(x, D.biquad(D.brown(x.length, r), 'bp', 320, 1.5), 0.6);
+    D.softclip(x, 2.5);
+    D.biquad(x, 'peak', 280, 1.2, 8);
+    return D.normalize(x, 1);
+  })();
   for (let v = 0; v < 3; v++) {
     // his growl: a ragged throat (glottal pulses with jittered spacing: vocal fry), its pitch rising and
     // sagging, vowels sliding (oh, ah, oo in a different order each time), an undertone an octave down,
@@ -333,7 +349,11 @@ export function buildBank(ctx) {
     for (let i = 0; i < n; i++) { const t = i / SR; x[i] *= Math.sin(Math.PI * t / sec) ** 0.6 * (0.6 + 0.4 * Math.sin(t * 2 * Math.PI * (2.2 + v * 0.6) / sec)); }
     D.softclip(x, 2.2);
     D.biquad(x, 'peak', 280, 1.2, 6);
-    put('hush_growl', D.normalize(D.fadeOut(x, 0.12), 0.9));
+    D.normalize(D.fadeOut(x, 0.12), 1);
+    const both = D.buf(Math.max(x.length, oldGrowl.length) / SR);
+    D.mix(both, x, 1);
+    D.mix(both, oldGrowl, 0.2); // the first growl under it, at 20%
+    put('hush_growl', D.normalize(D.fadeOut(both, 0.1), 0.9));
   }
   {
     const r = R();
