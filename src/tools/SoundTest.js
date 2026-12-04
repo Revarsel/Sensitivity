@@ -203,6 +203,10 @@ function bar() {
     check('Reduce sudden loud sounds', S.loud, (v) => { S.loud = v; audio.setReduceLoud(v); }),
     el('button', { onclick: stopEverything }, 'Stop everything'),
     copy,
+    el('button', { onclick: () => {
+      if (!confirm('Clear every comment, tag and volume/pitch change on this page?')) return;
+      notes = {}; saveNotes(); location.reload();
+    } }, 'Clear notes'),
   );
   return [b, exportBox];
 }
