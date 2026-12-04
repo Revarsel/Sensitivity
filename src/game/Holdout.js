@@ -437,8 +437,8 @@ export class Holdout {
             this.bangs--;
             this.timer = 0.55 + Math.random() * 0.35;
             this.bangPulse = 1;
-            g.audio.play('door_slam', { pos: { x: 12, y: 1.2, z: 5.0 }, gain: 0.85, rate: 0.65 + Math.random() * 0.15 });
-            g.audio.play('boom', { pos: { x: 12, y: 1.2, z: 5.2 }, gain: 0.35 });
+            g.audio.play('door_bang', { pos: { x: 12, y: 1.2, z: 5.0 }, gain: 1, rate: 0.92 + Math.random() * 0.12 });
+            g.audio.play('boom', { pos: { x: 12, y: 1.2, z: 5.2 }, gain: 0.2 });
             g.sound({ x: 12.0, z: 4.6, y: 1.2, radius: 3.2, strength: 0.9, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 9 });
             this.doorShake = 0.6;
             g.player.shake = Math.max(g.player.shake, 0.45);
@@ -499,8 +499,8 @@ export class Holdout {
             this.timer = 0.55 + Math.random() * 0.45;
             this.bangPulse = 1;
             this.shutterJolt = 1;
-            g.audio.play('knock', { pos: { x: 17.1, y: 1.5, z: 2.5 }, gain: 1, rate: 0.7 + Math.random() * 0.12 });
-            g.audio.play('boom', { pos: { x: 17.1, y: 1.5, z: 2.5 }, gain: 0.18 });
+            g.audio.play('shutter_bang', { pos: { x: 17.1, y: 1.5, z: 2.5 }, gain: 0.95, rate: 0.92 + Math.random() * 0.12 });
+            g.audio.play('boom', { pos: { x: 17.1, y: 1.5, z: 2.5 }, gain: 0.12 });
             g.sound({ x: 16.9, z: 2.5, y: 1.5, radius: 2.4, strength: 0.85, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 9 });
             g.player.shake = Math.max(g.player.shake, 0.3);
           } else {
@@ -633,7 +633,8 @@ export class Holdout {
         F.i++;
         F.prog = F.i / F.need;
         F.key = F.seq[F.i];
-        g.audio.play('block_hit', { pos: { x: 12, y: 1.1, z: 5.0 }, gain: 0.5, rate: 0.6 + Math.random() * 0.2 });
+        // a solid shove into the frame, higher each time: you can hear yourself winning
+        g.audio.play('door_push', { pos: { x: 12, y: 1.1, z: 5.0 }, gain: 0.8, rate: 0.9 + 0.25 * F.prog + (Math.random() - 0.5) * 0.04 });
         g.player.shake = Math.max(g.player.shake, 0.25);
       } else {
         F.o += WRONG_KEY;
@@ -791,9 +792,8 @@ export class Holdout {
       this.holding = null;
       g.ui.setPrompt(null);
       g.chapter.setShutters(0); // blown back against the wall
-      g.audio.play('door_slam', { pos: { x: 16.9, y: 1.4, z: 2.5 }, gain: 1, rate: 1.4 });
-      g.audio.play('bottle_shatter', { pos: { x: 17, y: 1.4, z: 2.5 }, gain: 1 });
-      g.audio.play('boom', { pos: { x: 17, y: 1.4, z: 2.5 }, gain: 0.5 });
+      g.audio.play('window_smash', { pos: { x: 17, y: 1.4, z: 2.5 }, gain: 1 });
+      g.audio.play('boom', { pos: { x: 17, y: 1.4, z: 2.5 }, gain: 0.35 });
       g.sound({ x: 16.6, z: 2.5, y: 1.4, radius: 7, strength: 1.1, color: PULSE.HUSH, source: 'hush', euclid: true });
       g.player.forcedLook = { x: WIN_GLASS.x, y: WIN_GLASS.y, z: WIN_GLASS.z, speed: 40 }; // snap to the window
       g.player.shake = Math.max(g.player.shake, 1.2);

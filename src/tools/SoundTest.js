@@ -13,7 +13,7 @@ import { VOLUME_SCALE } from '../core/Settings.js';
 const GROUPS = [
   ['Mr. Hush', ['hush_step', 'hush_sniff', 'hush_growl', 'hush_wet']],
   ['You', ['step_wood', 'step_carpet', 'step_rug', 'step_tile', 'step_grass', 'step_glass', 'breath_in', 'breath_out', 'gasp', 'heart_lub', 'heart_dub']],
-  ['The house', ['door_creak_slow', 'door_creak_fast', 'door_latch', 'door_locked', 'door_slam', 'drawer', 'creak_floor', 'knock', 'squeak', 'keys', 'paper', 'pickup', 'bottle_clink', 'bottle_shatter', 'block_hit', 'drip', 'tick', 'tock', 'chime', 'groan', 'drag', 'kids_far']],
+  ['The house', ['door_creak_slow', 'door_creak_fast', 'door_latch', 'door_locked', 'door_slam', 'drawer', 'creak_floor', 'knock', 'squeak', 'keys', 'paper', 'pickup', 'bottle_clink', 'bottle_shatter', 'block_hit', 'door_bang', 'shutter_bang', 'door_push', 'window_smash', 'drip', 'tick', 'tock', 'chime', 'groan', 'drag', 'kids_far']],
   ['Weather and beds', ['wind', 'rain', 'thunder', 'drone', 'static', 'tape_hiss']],
   ['Scares and stings', ['jumpscare', 'shriek', 'scare_stab', 'scare_tail', 'riser', 'swell', 'boom', 'kick']],
   ['Music box, tapes and menus', ['tine', 'tape_click', 'blip', 'click_small', 'ui_hover', 'ui_select', 'ui_back']],
@@ -24,7 +24,7 @@ const WHAT = {
   gasp: 'out of breath', heart_lub: 'heartbeat first thump', heart_dub: 'heartbeat second thump',
   door_creak_slow: 'doors opened slowly; him opening doors', door_creak_fast: 'doors opened fast; door fight start',
   door_locked: 'locked handle; his handle at June’s door', door_slam: 'slams, bangs, shutters smashed', creak_floor: 'creaky boards; he tries the shutters',
-  knock: 'your knock (Q); taps at the window', block_hit: 'pushing June’s door back', drag: 'basement; claws down the shutters', kids_far: 'children under the basement',
+  knock: 'your knock (Q); taps at the window', block_hit: 'thrown wooden blocks; a door hitting him', door_bang: 'him hitting June’s door (holdout)', shutter_bang: 'him knocking on the shutters', door_push: 'you shoving June’s door back (higher as you win)', window_smash: 'June’s window smashed in', drag: 'basement; claws down the shutters', kids_far: 'children under the basement',
   tick: 'clock; chase music hat', tock: 'clock', chime: 'clock chime; evidence found', groan: 'the house settling',
   wind: 'outside bed (loop)', rain: 'on windows (loop)', drone: 'the music bed (loop)', static: 'baby monitor (loop)', tape_hiss: 'tapes (loop)',
   jumpscare: 'the scare hit', shriek: 'on the scare', scare_stab: 'a click per strobe flash', scare_tail: 'the scare’s scraping tail', riser: 'rising tension', swell: 'stinger', boom: 'under slams', kick: 'chase music',
@@ -376,8 +376,8 @@ function scenes() {
   const thimbleT = toggle('Start', () => {
     const beat = () => {
       const p = { x: -0.3, y: 0.6, z: 1.9 };
-      raw('heart_lub', { pos: p, gain: 0.15 + 0.85 * T.a, rate: 0.48, ref: 1.6 });
-      raw('heart_dub', { pos: p, gain: 0.1 + 0.6 * T.a, rate: 0.5, ref: 1.6, delay: 0.2 });
+      raw('heart_lub', { pos: p, gain: 0.3 + 1.4 * T.a, rate: 0.48, ref: 1.6 });
+      raw('heart_dub', { pos: p, gain: 0.2 + 1.0 * T.a, rate: 0.5, ref: 1.6, delay: 0.2 });
       beatId = setTimeout(beat, (2.6 - 2.05 * Math.pow(T.a, 1.1)) * 1000);
     };
     beat();
@@ -388,21 +388,22 @@ function scenes() {
 
   // ---- holdout cues at the door (right, in front) and the window (left)
   const door = { x: 2.2, y: 1.1, z: -2 }, win = { x: -2.8, y: 1.45, z: -0.4 };
+  let pushes = 0; // the push plays higher as the fight goes on (nine pushes, then it starts again)
   const cue = (label, fn) => el('button', { onclick: fn }, label);
-  out.push(scene('holdout', 'Holdout cues', 'June’s door is ahead on your right, the window on your left, as from the holdout seat.',
+  out.push(scene('holdout', 'Holdout cues', 'June’s door is ahead on your right, the window on your left, as from the holdout seat. Press “you push it back” repeatedly: it climbs in pitch like a fight you’re winning.',
     cue('Door: handle tried', () => raw('door_locked', { pos: door, gain: 0.42, rate: 0.9 })),
     cue('Door: scratch', () => raw('creak_floor', { pos: door, gain: 0.42, rate: 0.9 })),
     cue('Door: forced (fight starts)', () => { raw('door_creak_fast', { pos: door, gain: 0.9, rate: 0.7 }); raw('hush_growl', { pos: { ...door, y: 2.1 }, gain: 0.8 }); }),
-    cue('Door: you push it back', () => raw('block_hit', { pos: door, gain: 0.5, rate: 0.6 + Math.random() * 0.2 })),
-    cue('Door: he bangs on it', () => { raw('door_slam', { pos: door, gain: 0.85, rate: 0.65 + Math.random() * 0.15 }); raw('boom', { pos: door, gain: 0.35 }); }),
+    cue('Door: you push it back', () => { pushes = (pushes + 1) % 9; raw('door_push', { pos: door, gain: 0.8, rate: 0.9 + 0.25 * (pushes / 8) }); }),
+    cue('Door: he bangs on it', () => { raw('door_bang', { pos: door, gain: 1, rate: 0.92 + Math.random() * 0.12 }); raw('boom', { pos: door, gain: 0.2 }); }),
     cue('Door: thrown open', () => { raw('door_slam', { pos: door, gain: 1, rate: 0.8 }); raw('boom', { pos: door, gain: 0.5 }); raw('hush_growl', { pos: { ...door, y: 2.1 }, gain: 1 }); }),
     cue('Window: faint tap', () => raw('knock', { pos: win, gain: 0.1, rate: 2.9 })),
     cue('Window: first-visit tap', () => raw('knock', { pos: win, gain: 0.5, rate: 2.4 })),
     cue('Window: attack starts', () => { raw('creak_floor', { pos: win, gain: 0.4, rate: 1.9 }); raw('hush_sniff', { pos: win, gain: 0.55, rate: 0.8 }); }),
     cue('Window: he tries the shutters', () => raw('creak_floor', { pos: win, gain: 0.6, rate: 1.6 })),
-    cue('Window: knocks on the shutters', () => { raw('knock', { pos: win, gain: 1, rate: 0.7 + Math.random() * 0.12 }); raw('boom', { pos: win, gain: 0.18 }); }),
+    cue('Window: knocks on the shutters', () => { raw('shutter_bang', { pos: win, gain: 0.95, rate: 0.92 + Math.random() * 0.12 }); raw('boom', { pos: win, gain: 0.12 }); }),
     cue('Window: gives up (claws, shutters loose)', () => { raw('drag', { pos: win, gain: 0.75, rate: 1.2 }); raw('door_creak_slow', { pos: win, gain: 0.45, rate: 1.35, delay: 0.9 }); }),
-    cue('Window: smashed in', () => { raw('door_slam', { pos: win, gain: 1, rate: 1.4 }); raw('bottle_shatter', { pos: win, gain: 1 }); raw('boom', { pos: win, gain: 0.5 }); })));
+    cue('Window: smashed in', () => { raw('window_smash', { pos: win, gain: 1 }); raw('boom', { pos: win, gain: 0.35 }); })));
 
   // ---- him and the house's doors
   const hd = { x: 0.4, y: 1.1, z: -3 };
@@ -420,6 +421,7 @@ function start() {
   if (!audio.ready) { app.querySelector('.gate p').textContent = 'This browser has no Web Audio.'; return; }
   audio.setListener({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 });
   setInterval(() => audio.updateOcclusion(), 200);
+  window.__soundtest = { audio }; // for headless checks
   app.replaceChildren(el('div', { class: 'st' }, header(), bar(), scenes(), soundRows()));
 }
 app.append(el('div', { class: 'st' }, header(), el('div', { class: 'gate' },

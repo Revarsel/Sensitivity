@@ -125,6 +125,7 @@ Other visual pieces:
 - **Music-box lullaby:** played note by note from a melody table, with optional radio filtering (the monitor's talk-back) and wobble.
 - **Mr. Hush's voice:** a positional hummed lullaby that cuts off when he hears something.
 - **Heartbeat** speeds up with fear.
+- **Shaped by a listening pass** (see the sound test page in section 12): breathing and gasps are airier, the breath out longer; his growl has three voices with a ragged throat and moving vowels; the drawer scrapes; glass really shatters (a bright burst of shards, then pieces falling); in the holdout his fists on the door and his knocks on the shutters are deep thumps, your shove on the door is a solid hit that climbs in pitch as you win, and the window smash is wood giving way, splinters and glass; keys, paper and pick-ups are twice as loud, static and the scare's clicks a little louder, and Thimble's heartbeat is louder.
 - **The basement:** behind the nailed door, something wet drags across the cellar and children sing the lullaby far below. Try the door and something knocks back.
 
 ### How Mr. Hush hears

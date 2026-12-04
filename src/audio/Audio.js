@@ -2,7 +2,7 @@ import { buildBank } from './SoundBank.js';
 import { midiHz, SR, rng } from './dsp.js';
 
 // sounds turned down by the "Reduce sudden loud sounds" setting
-const LOUD = new Set(['jumpscare', 'shriek', 'hush_wet', 'riser', 'door_slam', 'boom', 'bottle_shatter', 'glass', 'thunder', 'swell', 'gasp', 'scare_tail', 'scare_stab']);
+const LOUD = new Set(['jumpscare', 'shriek', 'hush_wet', 'riser', 'door_slam', 'door_bang', 'shutter_bang', 'window_smash', 'boom', 'bottle_shatter', 'glass', 'thunder', 'swell', 'gasp', 'scare_tail', 'scare_stab']);
 
 // The lullaby: D minor, 3/4. [midi, beats]
 export const LULLABY = [
@@ -309,7 +309,7 @@ export class AudioEngine {
         const r = b.breathRate || 1;
         this.play('breath_in', { gain: b.breathLevel, bus: 'sfx', reverb: 0.05, rate: 0.95 + r * 0.1 });
         this.play('breath_out', { gain: b.breathLevel * 0.9, bus: 'sfx', reverb: 0.05, delay: 0.75 / r, rate: 0.95 + r * 0.1 });
-        b.breathNext = now + 2.4 / r;
+        b.breathNext = now + 2.4 / r + 0.3; // (the breath out is 1.25 s)
       }
     } else b.breathNext = Math.max(b.breathNext, now + 0.5);
   }

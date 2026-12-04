@@ -325,8 +325,8 @@ export class Thimble {
       if (this.beatT <= 0) {
         this.beatT = 2.6 - 2.05 * Math.pow(this.a, 1.1);
         const p = this.worldPos;
-        g.audio.play('heart_lub', { pos: p, gain: 0.15 + 0.85 * this.a, rate: 0.48, ref: 1.6 });
-        g.audio.play('heart_dub', { pos: p, gain: 0.1 + 0.6 * this.a, rate: 0.5, ref: 1.6, delay: 0.2 });
+        g.audio.play('heart_lub', { pos: p, gain: 0.3 + 1.4 * this.a, rate: 0.48, ref: 1.6 });
+        g.audio.play('heart_dub', { pos: p, gain: 0.2 + 1.0 * this.a, rate: 0.5, ref: 1.6, delay: 0.2 });
         this.pulse = 1;
       }
     }

@@ -118,21 +118,92 @@ export function buildBank(ctx) {
 
   // ---------------------------------------------------------------- objects
   {
+    // the ring is let die out (it used to be cut off at 0.6 s)
     const r = R();
-    put('bottle_clink', D.normalize(D.modal(click(r, 0.002), [[2050, 0.35, 0.6], [3420, 0.22, 0.4], [5600, 0.14, 0.3], [820, 0.18, 0.2]], 0.6), 0.7));
-    const x = D.buf(1.3);
-    D.mix(x, D.env(D.biquad(D.white(Math.floor(0.4 * SR), r), 'hp', 1800), 0.001, 0.09), 0.9);
-    D.mix(x, D.modal(D.biquad(click(r, 0.01), 'lp', 900), [[90, 0.08, 1], [210, 0.05, 0.5]], 0.3), 0.5);
-    for (let i = 0; i < 55; i++) {
-      const f = 2200 + r() * 8000;
-      const d = 0.01 + r() * 0.12;
-      D.mix(x, D.osc(0.3, () => f, (t) => Math.exp(-t / d)), 0.08 + r() * 0.18, r() * r() * 0.7);
+    put('bottle_clink', D.normalize(D.fadeOut(D.modal(click(r, 0.002), [[2050, 0.35, 0.6], [3420, 0.22, 0.4], [5600, 0.14, 0.3], [820, 0.18, 0.2]], 1.6), 0.5), 0.7));
+  }
+  // Glass breaking: a bright crack, a dense burst of high shards (inharmonic pairs of pings), the hiss of
+  // the glass going, then pieces tinkling down, each bouncing two or three times.
+  const shatter = (r, sec, { size = 1, thud = 0.3, tinkle = 40 } = {}) => {
+    const x = D.buf(sec);
+    D.mix(x, D.normalize(D.env(D.biquad(D.white(Math.floor(0.06 * SR), r), 'hp', 3500), 0.0005, 0.012), 1), 0.9);
+    D.mix(x, D.normalize(D.env(D.biquad(D.white(Math.floor(0.6 * SR), r), 'hp', 2500), 0.001, 0.07 * size), 1), 0.55);
+    for (let i = 0; i < 90 * size; i++) {
+      const f = 3500 + r() * 9500, d = 0.006 + r() * 0.05, at = r() * r() * 0.18 * size;
+      const ping = D.osc(0.12, () => f, (t) => Math.exp(-t / d));
+      D.mix(ping, D.osc(0.12, () => f * 1.47, (t) => Math.exp(-t / (d * 0.7))), 0.5);
+      D.mix(x, ping, 0.06 + r() * 0.12, at);
     }
-    put('bottle_shatter', D.normalize(x, 1.0));
+    for (let i = 0; i < tinkle; i++) {
+      const f = 3000 + r() * 7000, at = 0.12 + r() * (sec - 0.5);
+      const hits = 1 + Math.floor(r() * 3);
+      let when = at;
+      for (let k = 0; k < hits; k++) {
+        D.mix(x, D.osc(0.08, () => f * (1 + k * 0.02), (t) => Math.exp(-t / (0.01 + r() * 0.02))), (0.1 + r() * 0.14) * Math.pow(0.55, k) * (1 - at / sec), when);
+        when += 0.03 + r() * 0.05;
+      }
+    }
+    if (thud) D.mix(x, D.normalize(D.modal(D.biquad(click(r, 0.01), 'lp', 900), [[120, 0.06, 1], [260, 0.04, 0.5]], 0.3), 1), thud);
+    D.biquad(x, 'hp', 300);
+    return D.fadeOut(x, 0.3);
+  };
+  for (let v = 0; v < 2; v++) put('bottle_shatter', D.normalize(shatter(R(), 1.4, { size: 0.8, thud: 0.15, tinkle: 30 }), 1.0));
+  {
+    // June's window smashed in: the shutters give (a heavy wooden thump and splintering), the glass
+    // bursts, big pieces hit the sill, and shards keep falling
+    const r = R();
+    const x = shatter(r, 2.2, { size: 1.4, thud: 0, tinkle: 70 });
+    const th = D.modal(D.env(D.brown(Math.floor(0.04 * SR), r), 0.001, 0.012), [[62, 0.22, 1], [95, 0.16, 0.7], [170, 0.08, 0.5], [340, 0.05, 0.35]], 0.9);
+    D.mix(x, D.normalize(th, 1), 0.8);
+    const spl = D.biquad(D.biquad(D.stickSlip(0.35, (t) => 900 - t * 1800, r, 0.9), 'bp', 1600, 0.8), 'hp', 500);
+    D.mix(x, D.normalize(D.env(spl, 0.002, 0.12), 1), 0.45, 0.01);
+    for (let i = 0; i < 4; i++) D.mix(x, D.modal(click(r, 0.003), [[1400 + r() * 900, 0.05, 1], [3100 + r() * 1400, 0.03, 0.6]], 0.2), 0.25, 0.25 + r() * 0.9);
+    D.softclip(x, 1.3);
+    put('window_smash', D.normalize(x, 1.0));
+  }
+  // ---- the holdout's heavy hits
+  for (let v = 0; v < 3; v++) {
+    // him hitting June's door: a deep, full thump through the whole door, a sub drop, the latch rattling
+    const r = R();
+    const exc = D.biquad(D.env(D.brown(Math.floor(0.05 * SR), r), 0.002, 0.018), 'lp', 700);
+    const x = D.normalize(D.modal(exc, [[48 + r() * 6, 0.35, 1], [72 + r() * 6, 0.25, 0.8], [118, 0.15, 0.55], [205, 0.09, 0.4], [390, 0.05, 0.25]], 1.2), 1);
+    D.mix(x, D.normalize(D.osc(0.6, (t) => 38 + 50 * Math.exp(-t * 14), (t) => Math.min(1, t / 0.003) * Math.exp(-t / 0.18)), 1), 0.8);
+    for (let i = 0; i < 6; i++) D.mix(x, D.modal(click(r), [[2400 + r() * 1500, 0.012, 0.6], [900 + r() * 400, 0.02, 0.4]], 0.06), 0.18 * (1 - i / 7), 0.03 + i * 0.04 + r() * 0.015);
+    D.softclip(x, 1.4);
+    put('door_bang', D.normalize(D.fadeOut(x, 0.3), 1.0));
+  }
+  for (let v = 0; v < 3; v++) {
+    // him knocking on the closed shutters: deep wooden thumps and the slats rattling
+    const r = R();
+    const exc = D.biquad(D.env(D.brown(Math.floor(0.04 * SR), r), 0.002, 0.014), 'lp', 900);
+    const x = D.normalize(D.modal(exc, [[70 + r() * 8, 0.22, 1], [112 + r() * 8, 0.15, 0.7], [190, 0.08, 0.5], [330, 0.05, 0.35], [610, 0.03, 0.2]], 0.8), 1);
+    D.mix(x, D.normalize(D.osc(0.4, (t) => 55 + 60 * Math.exp(-t * 16), (t) => Math.min(1, t / 0.003) * Math.exp(-t / 0.12)), 1), 0.6);
+    for (let i = 0; i < 8; i++) D.mix(x, D.modal(click(r), [[1500 + r() * 2000, 0.01, 0.6]], 0.04), 0.15, 0.01 + r() * 0.15);
+    D.softclip(x, 1.3);
+    put('shutter_bang', D.normalize(D.fadeOut(x, 0.2), 0.95));
+  }
+  for (let v = 0; v < 3; v++) {
+    // you shoving June's door back: a quick shove, a solid thump into the frame with a sub punch, the
+    // latch clacking home and a short confident ring (it plays higher as you get closer to winning)
+    const r = R();
+    const x = D.buf(0.7);
+    const shove = D.biquad(D.brown(Math.floor(0.09 * SR), r), 'lp', 500);
+    for (let i = 0; i < shove.length; i++) shove[i] *= (i / shove.length) ** 2;
+    D.mix(x, D.normalize(shove, 1), 0.3);
+    const hit = D.modal(D.env(D.brown(Math.floor(0.03 * SR), r), 0.001, 0.01), [[85 + r() * 8, 0.12, 1], [150, 0.09, 0.7], [260, 0.06, 0.5], [520, 0.03, 0.3]], 0.5);
+    D.mix(x, D.normalize(hit, 1), 1, 0.08);
+    D.mix(x, D.normalize(D.osc(0.3, (t) => 48 + 40 * Math.exp(-t * 20), (t) => Math.min(1, t / 0.002) * Math.exp(-t / 0.09)), 1), 0.7, 0.08);
+    D.mix(x, D.modal(click(r), [[2800, 0.015, 0.6], [4200, 0.01, 0.4]], 0.08), 0.35, 0.1);
+    D.mix(x, D.normalize(D.modal(click(r, 0.003), [[220, 0.25, 1], [330, 0.2, 0.6], [440, 0.12, 0.3]], 0.6), 1), 0.18, 0.08);
+    D.softclip(x, 1.2);
+    put('door_push', D.normalize(D.fadeOut(x, 0.15), 0.9));
   }
   for (let v = 0; v < 2; v++) {
     const r = R();
-    put('block_hit', D.normalize(D.modal(click(r, 0.002), [[650 + r() * 120, 0.04, 1], [1420 + r() * 200, 0.03, 0.6], [2900, 0.015, 0.3]], 0.15), 0.7));
+    const x = D.normalize(D.modal(click(r, 0.002), [[650 + r() * 120, 0.04, 1], [1420 + r() * 200, 0.03, 0.6], [2900, 0.015, 0.3]], 0.25), 0.7);
+    const body = D.modal(D.biquad(D.env(D.brown(Math.floor(0.02 * SR), r), 0.001, 0.008), 'lp', 900), [[180 + r() * 30, 0.06, 1], [340 + r() * 40, 0.04, 0.6]], 0.25);
+    D.mix(x, D.normalize(body, 1), 0.9);
+    put('block_hit', D.normalize(x, 0.8));
   }
   {
     const r = R();
@@ -142,18 +213,27 @@ export function buildBank(ctx) {
     D.mix(x, D.env(D.biquad(D.white(Math.floor(0.4 * SR), r), 'bp', 2500, 2), 0.05, 0.2), 0.1);
     put('squeak', D.normalize(x, 0.85));
   }
-  {
+  for (let v = 0; v < 2; v++) {
+    // a wooden drawer dragged open: the runners scrape (stick-slip through wood resonances), a scratchy
+    // grain on top, then it knocks against its stop
     const r = R();
-    const x = D.biquad(D.white(Math.floor(0.45 * SR), r), 'bp', 700, 2.5);
-    for (let i = 0; i < x.length; i++) { const t = i / SR; x[i] *= (0.5 + 0.5 * Math.sin(t * 90 + Math.sin(t * 13) * 3)) * Math.sin(Math.PI * t / 0.45); }
-    D.mix(x, D.modal(click(r), [[160, 0.06, 1], [480, 0.03, 0.5]], 0.15), 0.6, 0.4);
-    put('drawer', D.normalize(x, 0.6));
+    const sec = 0.62;
+    const ss = D.stickSlip(sec, (t) => 90 + 70 * Math.sin(t * 17 + v) + 40 * r(), r, 0.8);
+    const x = D.buf(sec + 0.16); // room for the knock against the stop to ring out
+    D.mix(x, D.normalize(D.modal(ss, [[310 + r() * 40, 0.02, 1], [760, 0.015, 0.6], [1500, 0.01, 0.4], [2900, 0.006, 0.25]], sec), 1), 1);
+    const sc = D.biquad(D.biquad(D.white(x.length, r), 'bp', 2600, 0.9), 'hp', 1200);
+    for (let i = 0; i < sc.length; i++) { const t = i / SR; sc[i] *= 0.4 + 0.6 * Math.abs(Math.sin(t * 60 + Math.sin(t * 11) * 4)); }
+    D.mix(x, D.normalize(sc, 1), 0.45);
+    for (let i = 0; i < x.length; i++) x[i] *= Math.pow(Math.sin(Math.PI * Math.min(1, (i / SR) / (sec - 0.05))), 0.5);
+    D.fadeOut(x, 0.05);
+    D.mix(x, D.normalize(D.modal(click(r), [[160, 0.06, 1], [480, 0.03, 0.5]], 0.15), 1), 0.5, sec - 0.06);
+    put('drawer', D.normalize(D.fadeOut(x, 0.04), 0.6));
   }
   {
     const r = R();
     const x = D.buf(0.4);
     for (let i = 0; i < 28; i++) D.mix(x, D.env(D.biquad(D.white(Math.floor(0.03 * SR), r), 'hp', 1800 + r() * 3000), 0.001, 0.006), 0.3 + r() * 0.5, r() * 0.34);
-    put('paper', D.normalize(x, 0.45));
+    put('paper', D.normalize(x, 0.9));
   }
   {
     const r = R();
@@ -162,7 +242,7 @@ export function buildBank(ctx) {
       const f = 3000 + r() * 3500;
       D.mix(x, D.osc(0.15, () => f, (t) => Math.exp(-t / 0.03)), 0.3, r() * 0.35);
     }
-    put('keys', D.normalize(x, 0.5));
+    put('keys', D.normalize(x, 1.0));
   }
   {
     const r = R();
@@ -175,7 +255,7 @@ export function buildBank(ctx) {
     const r = R();
     const x = D.env(D.biquad(D.brown(Math.floor(0.2 * SR), r), 'lp', 600), 0.01, 0.05);
     D.mix(x, D.modal(click(r), [[1800, 0.01, 0.3]], 0.05), 0.4, 0.02);
-    put('pickup', D.normalize(x, 0.5));
+    put('pickup', D.normalize(x, 0.95));
   }
 
   // ---------------------------------------------------------------- body
@@ -185,18 +265,27 @@ export function buildBank(ctx) {
   }
   for (let v = 0; v < 3; v++) {
     const r = R();
-    const inh = D.biquad(D.pink(Math.floor(0.7 * SR), r), 'bp', 1100 + r() * 300, 0.9);
-    for (let i = 0; i < inh.length; i++) { const t = i / inh.length; inh[i] *= Math.sin(Math.PI * t) * (0.3 + t); }
+    // breathing: a wide band of air (white noise, 1.2 to 8 kHz) over a softer throat band
+    const air = (sec, lo, hi) => D.biquad(D.biquad(D.white(Math.floor(sec * SR), r), 'hp', lo), 'lp', hi);
+    const inh = D.normalize(D.biquad(D.pink(Math.floor(0.8 * SR), r), 'bp', 1200 + r() * 300, 0.5), 1);
+    D.mix(inh, D.normalize(air(0.8, 1500, 8000), 1), 0.6);
+    for (let i = 0; i < inh.length; i++) { const t = i / inh.length; inh[i] *= Math.sin(Math.PI * t) * (0.35 + t); }
     put('breath_in', D.normalize(inh, 0.35));
-    const ex = D.biquad(D.pink(Math.floor(0.9 * SR), r), 'bp', 650 + r() * 200, 0.7);
-    for (let i = 0; i < ex.length; i++) { const t = i / ex.length; ex[i] *= Math.sin(Math.PI * Math.min(1, t * 1.3)) ** 0.8 * (1 - t * 0.5); }
+    const ex = D.normalize(D.biquad(D.pink(Math.floor(1.25 * SR), r), 'bp', 700 + r() * 200, 0.5), 1);
+    D.mix(ex, D.normalize(air(1.25, 1100, 6500), 1), 0.55);
+    for (let i = 0; i < ex.length; i++) { const t = i / ex.length; ex[i] *= Math.min(1, t / 0.1) * Math.pow(1 - t, 1.2); }
     put('breath_out', D.normalize(ex, 0.32));
   }
-  {
+  for (let v = 0; v < 2; v++) {
+    // a gasp for air: a sharp, full intake. Air across the whole top end, a throat band and a little
+    // low chest under it
     const r = R();
-    const g = D.biquad(D.pink(Math.floor(0.35 * SR), r), 'bp', 1500, 1.2);
-    for (let i = 0; i < g.length; i++) { const t = i / g.length; g[i] *= Math.sin(Math.PI * Math.min(1, t * 1.6)) ** 0.5 * (1 - t); }
-    put('gasp', D.normalize(g, 0.6));
+    const n = Math.floor(0.6 * SR);
+    const g = D.normalize(D.biquad(D.biquad(D.white(n, r), 'hp', 1200), 'lp', 9000), 1);
+    D.mix(g, D.normalize(D.biquad(D.pink(n, r), 'bp', 1400 + v * 300, 0.6), 1), 0.7);
+    D.mix(g, D.normalize(D.biquad(D.pink(n, r), 'bp', 520, 0.8), 1), 0.35);
+    for (let i = 0; i < n; i++) { const t = i / SR; g[i] *= Math.min(1, t / 0.035) * Math.exp(-Math.max(0, t - 0.035) / 0.2); }
+    put('gasp', D.normalize(D.fadeOut(g, 0.08), 0.7));
   }
 
   // ---------------------------------------------------------------- Mr Hush
@@ -212,16 +301,39 @@ export function buildBank(ctx) {
     D.mix(x, drag, 0.2, 0.05);
     put('hush_step', D.normalize(D.fadeOut(x, 0.15), 0.95));
   }
-  {
+  for (let v = 0; v < 3; v++) {
+    // his growl: a ragged throat (glottal pulses with jittered spacing: vocal fry), its pitch rising and
+    // sagging, vowels sliding (oh, ah, oo in a different order each time), an undertone an octave down,
+    // rasp riding the pulses, and two or three surges
     const r = R();
-    const sec = 1.7;
-    const x = D.osc(sec, (t) => 52 + 8 * Math.sin(t * 3), (t) => (0.55 + 0.45 * Math.sin(t * 2 * Math.PI * 17)) * Math.sin(Math.PI * Math.min(1, t / sec)) ** 0.5, 'saw');
-    D.biquad(x, 'lp', 520, 0.9);
-    const n = D.biquad(D.brown(x.length, r), 'bp', 320, 1.5);
-    D.mix(x, n, 0.6);
-    D.softclip(x, 2.5);
-    D.biquad(x, 'peak', 280, 1.2, 8);
-    put('hush_growl', D.normalize(x, 0.85));
+    r(); // (the first draw from a fresh seed is always tiny)
+    const sec = 1.25 + v * 0.35 + r() * 0.3;
+    const n = Math.floor(sec * SR);
+    const base = 52 + v * 8;
+    const f0 = (t) => base * (1 + 0.35 * Math.sin(Math.PI * Math.min(1, t / sec) * (1 + v * 0.5)) - 0.25 * t / sec) * (1 + 0.04 * Math.sin(t * 23));
+    const pulses = new Float32Array(n);
+    for (let i = 0, next = 0; i < n; i++) if (i >= next) { pulses[i] = 1; next = i + (SR / f0(i / SR)) * (1 + (r() - 0.5) * 0.35); }
+    D.biquad(pulses, 'lp', 1800);
+    const vowels = [[[450, 800]], [[700, 1150]], [[330, 700]]];
+    const order = [[0, 1, 2], [1, 2, 0], [2, 0, 1]][v];
+    const voiced = new Float32Array(n);
+    order.forEach((k, j) => {
+      const [[f1, f2]] = vowels[k];
+      const band = D.normalize(D.biquad(pulses.slice(), 'bp', f1, 3), 1);
+      D.mix(band, D.normalize(D.biquad(pulses.slice(), 'bp', f2, 4), 1), 0.6);
+      for (let i = 0; i < n; i++) { const u = (i / n) * 2 - j; band[i] *= Math.max(0, 1 - Math.abs(u) * 0.9); } // crossfade oh > ah > oo
+      D.mix(voiced, band, 1);
+    });
+    const x = D.normalize(voiced, 1);
+    D.mix(x, D.normalize(D.biquad(D.osc(sec, (t) => f0(t) / 2, () => 1, 'saw'), 'lp', 200), 1), 0.35);
+    const rasp = D.biquad(D.white(n, r), 'bp', 900, 0.7);
+    let follow = 0;
+    for (let i = 0; i < n; i++) { follow += (Math.abs(pulses[i]) * 6 - follow) * 0.02; rasp[i] *= Math.min(1, follow); }
+    D.mix(x, D.normalize(rasp, 1), 0.45);
+    for (let i = 0; i < n; i++) { const t = i / SR; x[i] *= Math.sin(Math.PI * t / sec) ** 0.6 * (0.6 + 0.4 * Math.sin(t * 2 * Math.PI * (2.2 + v * 0.6) / sec)); }
+    D.softclip(x, 2.2);
+    D.biquad(x, 'peak', 280, 1.2, 6);
+    put('hush_growl', D.normalize(D.fadeOut(x, 0.12), 0.9));
   }
   {
     const r = R();
@@ -329,7 +441,7 @@ export function buildBank(ctx) {
     for (let i = 0; i < n.length; i++) n[i] = Math.round(n[i] * 3) / 3; // crushed
     D.mix(x, D.env(D.biquad(n, 'bp', 1500 + v * 900, 1.2), 0.001, 0.05), 1);
     D.mix(x, D.osc(0.04, () => 90 + v * 30, (t) => Math.exp(-t / 0.012)), 0.8);
-    put('scare_stab', D.normalize(x, 0.7));
+    put('scare_stab', D.normalize(D.fadeOut(x, 0.025), 0.9));
   }
   {
     // a torn, wet shriek layered on the jump scare: wavering detuned throats through vocal formants
@@ -384,7 +496,7 @@ export function buildBank(ctx) {
     const st = D.biquad(D.white(Math.floor(2.5 * SR), r), 'hp', 700);
     for (let i = 0; i < st.length; i += Math.floor(SR * (0.002 + r() * 0.03))) st[i] += (r() - 0.5) * 3;
     D.mix(st, D.osc(2.5, () => 15734, () => 0.04), 1);
-    put('static', D.normalize(loopify(st, 0.3), 0.5));
+    put('static', D.normalize(loopify(st, 0.3), 0.65));
     const hiss = D.biquad(D.pink(Math.floor(3 * SR), r), 'hp', 2500);
     put('tape_hiss', D.normalize(loopify(hiss, 0.4), 0.3));
     const drone = D.buf(10);
