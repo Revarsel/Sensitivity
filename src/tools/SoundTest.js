@@ -53,7 +53,23 @@ const audio = new AudioEngine();
 const S = { master: 1, gain: 1, rate: 1, reverb: 'auto', pos: 'flat', wall: false, muffle: 0, loud: false };
 let notes = {};
 try { notes = JSON.parse(localStorage.getItem(NOTES_KEY) || '{}'); } catch (e) { notes = {}; }
-const saveNotes = () => { try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch (e) { /* storage off */ } };
+for (const k of Object.keys(notes)) if (typeof notes[k] === 'string') notes[k] = { text: notes[k] };
+// quick change requests, one click each
+const TAGS = ['Louder', 'Quieter', 'Higher', 'Lower', 'Longer', 'Shorter', 'Less echo', 'More echo', 'Softer attack', 'Harder attack', 'More variety', 'Redo it'];
+const isEmpty = (n) => !n || (!(n.text || '').trim() && !(n.tags || []).length && (n.gain ?? 1) === 1 && (n.rate ?? 1) === 1);
+// one line per sound for Copy notes
+const noteLine = (key, n) => {
+  const parts = [];
+  if ((n.gain ?? 1) !== 1) parts.push(`volume x${n.gain.toFixed(2)}`);
+  if ((n.rate ?? 1) !== 1) parts.push(`pitch x${n.rate.toFixed(2)}`);
+  if (n.tags && n.tags.length) parts.push(n.tags.join(', ').toLowerCase());
+  if ((n.text || '').trim()) parts.push(`"${n.text.trim().replace(/\s+/g, ' ')}"`);
+  return `${key}: ${parts.join('; ')}`;
+};
+const saveNotes = () => {
+  for (const k of Object.keys(notes)) if (isEmpty(notes[k])) delete notes[k];
+  try { localStorage.setItem(NOTES_KEY, JSON.stringify(notes)); } catch (e) { /* storage off */ }
+};
 const timers = new Set(); // scene intervals, cleared by Stop everything
 const every = (ms, fn) => { const id = setInterval(fn, ms); timers.add(id); return id; };
 const stopEvery = (id) => { clearInterval(id); timers.delete(id); };
@@ -85,10 +101,31 @@ const select = (label, options, value, onChange) => {
   s.value = value; s.addEventListener('change', () => onChange(s.value));
   return el('label', {}, label, s);
 };
-const noteField = (key, placeholder = 'Your note (too loud, too clean, wrong pitch…)') => {
-  const i = el('input', { type: 'text', class: 'note', placeholder, value: notes[key] || '' });
-  i.addEventListener('input', () => { if (i.value.trim()) notes[key] = i.value; else delete notes[key]; saveNotes(); });
-  return i;
+// Comments and changes for one sound or scene: change tags, a comment, and (withLevels) its own volume
+// and pitch, which apply whenever it plays here and are recorded as the change you want.
+const noteField = (key, { withLevels = false, placeholder = 'Comment: what\u2019s wrong, what it should sound like\u2026' } = {}) => {
+  const n = notes[key] || { text: '', tags: [], gain: 1, rate: 1 };
+  n.tags ||= [];
+  const box = el('div', { class: 'edit' + (isEmpty(n) ? '' : ' changed') });
+  const touched = () => { notes[key] = n; saveNotes(); box.classList.toggle('changed', !isEmpty(n)); };
+  if (withLevels) {
+    box.append(el('div', { class: 'levels' },
+      slider('Volume', 0, 2.5, 0.05, n.gain ?? 1, (v) => { n.gain = v; touched(); }, (v) => `x${v.toFixed(2)}`),
+      slider('Pitch', 0.5, 2, 0.01, n.rate ?? 1, (v) => { n.rate = v; touched(); }, (v) => `x${v.toFixed(2)}`)));
+  }
+  box.append(el('div', { class: 'tags' }, TAGS.map((t) => {
+    const b = el('button', { class: 'tag' + (n.tags.includes(t) ? ' on' : '') }, t);
+    b.addEventListener('click', () => {
+      n.tags = n.tags.includes(t) ? n.tags.filter((x) => x !== t) : [...n.tags, t];
+      b.classList.toggle('on', n.tags.includes(t)); touched();
+    });
+    return b;
+  })));
+  const ta = el('textarea', { class: 'note', rows: 2, placeholder });
+  ta.value = n.text || '';
+  ta.addEventListener('input', () => { n.text = ta.value; touched(); });
+  box.append(ta);
+  return box;
 };
 const toggle = (label, onStart, onStop) => {
   let on = false;
@@ -101,7 +138,8 @@ const toggles = [];
 
 // ---------------------------------------------------------------- playing
 function play(name, extra = {}) {
-  const opts = { ...extra, gain: S.gain * (extra.gain ?? 1), rate: S.rate * (extra.rate ?? 1) };
+  const own = notes[name] || {};
+  const opts = { ...extra, gain: S.gain * (own.gain ?? 1) * (extra.gain ?? 1), rate: S.rate * (own.rate ?? 1) * (extra.rate ?? 1) };
   if (S.reverb !== 'auto' && extra.reverb === undefined) opts.reverb = +S.reverb;
   if (extra.pos === undefined && POS[S.pos].p) opts.pos = POS[S.pos].p;
   return audio.play(name, opts);
@@ -142,14 +180,14 @@ function waveform(buf) {
 function header() {
   return [
     el('h1', {}, 'Sound test'),
-    el('p', { class: 'lede' }, 'Every sound in the game is made in code. Play each one and its variants, hear it from where you would in the game, and write a note next to anything that sounds wrong. When you’re done, press Copy notes and paste them back to Claude. Notes stay in this browser.'),
+    el('p', { class: 'lede' }, 'Every sound in the game is made in code. Play each one and its variants, hear it from where you would in the game, and next to each one say what should change: tick quick change tags, write a comment, and set its own volume and pitch (they apply when you play it here, so you can dial in exactly what you want). When you’re done, press Copy notes and paste the list back to Claude. Everything is saved in this browser.'),
   ];
 }
 
 function bar() {
   const exportBox = el('textarea', { class: 'export', readonly: '', style: 'display:none' });
   const copy = el('button', { onclick: async () => {
-    const lines = Object.entries(notes).map(([k, v]) => `${k}: ${v}`);
+    const lines = Object.entries(notes).filter(([, v]) => !isEmpty(v)).map(([k, v]) => noteLine(k, v));
     const text = lines.length ? lines.join('\n') : '(no notes yet)';
     exportBox.value = text; exportBox.style.display = 'block';
     try { await navigator.clipboard.writeText(text); copy.textContent = 'Copied'; setTimeout(() => { copy.textContent = 'Copy notes'; }, 1500); } catch (e) { exportBox.select(); }
@@ -190,14 +228,14 @@ function soundRows() {
         let h = null;
         const t = toggle('Loop', () => {
           const p = POS[S.pos].p;
-          h = audio.loop(name, { gain: S.gain * 0.6, rate: S.rate, bus: 'amb', ...(p ? { pos: p, occlude: true } : {}), fadeIn: 0.6 });
+          h = audio.loop(name, { gain: S.gain * 0.6 * (notes[name]?.gain ?? 1), rate: S.rate * (notes[name]?.rate ?? 1), bus: 'amb', ...(p ? { pos: p, occlude: true } : {}), fadeIn: 0.6 });
         }, () => { if (h) h.stop(0.4); h = null; });
         toggles.push(t); vars.push(t);
       }
       out.push(el('div', { class: 'row' },
         el('div', { class: 'name' }, name, el('small', {}, `${list.length} variant${list.length > 1 ? 's' : ''}${WHAT[name] ? ' · ' + WHAT[name] : ''}`)),
         el('div', { class: 'vars' }, vars),
-        noteField(name)));
+        noteField(name, { withLevels: true })));
     }
   }
   return out;
@@ -205,7 +243,7 @@ function soundRows() {
 
 // a scene box: title, what it is, controls, a note
 const scene = (id, title, about, ...controls) => el('div', { class: 'scene' },
-  el('h3', {}, title), el('p', {}, about), el('div', { class: 'ctl' }, controls.flat()), noteField('scene: ' + id, 'Your note on this scene'));
+  el('h3', {}, title), el('p', {}, about), el('div', { class: 'ctl' }, controls.flat()), noteField('scene: ' + id, { placeholder: 'Comment on this scene\u2026' }));
 
 function scenes() {
   const out = [el('h2', {}, 'Scenes'), el('p', { class: 'muted' }, 'These play sounds together the way the game does, with the game’s own numbers. The global Gain, Pitch and Heard from settings don’t apply here; Master, Through a wall, Hiding and Reduce sudden loud sounds do.')];
