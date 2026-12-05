@@ -4,10 +4,41 @@ From the owner's model-viewer notes. **Don't switch the game to the Blender Mr. 
 
 Before starting a session: reinstall Blender's Python module (`python3 -m venv <dir> && <dir>/bin/pip install bpy`, about 1 minute and 1.1 GB), then `<dir>/bin/python tools/blender/hush.py`.
 
-## 1. Check every detail automatically (fixes most of the clipping)
-- **Audit in `hush.py`:** after building, measure every detail piece against the skin (BVH `find_nearest`) and print, then fail the build on, any piece that floats more than 1 cm off the skin or sinks more than 2 cm into it. Covers stitches, tufts, strands, patches, eyes, nose, teeth.
-- **Weights:** stop making details rigid to one bone. Copy each detail vertex's skin weights from the nearest skin vertex. Rigid details drift off the skin wherever the skin blends between bones, which is why the chest stitches come away when he sniffs. This fixes the chest and stitches clipping in "Sniffing".
-- **The "small parts near the stomach":** the tufts and strands. Snap them to the surface with the ray hits, re-checked by the audit.
+## 1. Properly built models: one connected mesh, no floating pieces (owner's requirement)
+The model must actually be connected in Blender, not only appear connected because the pieces move together in animation. Rebuild the pipeline so:
+- **Details are part of the skin, not separate objects resting on it.**
+  - **Seams and stitches:** modelled into the surface (seam grooves cut as geometry; stitches boolean-unioned into the skin), or made as closed meshes that are boolean-unioned into the skin.
+  - **Belly tear:** cut into the body (boolean difference), with the stuffing and wet strands unioned into the cut.
+  - **Patches:** inset and extruded from the skin's own faces.
+  - **Eyes, nose, teeth, needles:** unioned at their contact.
+  - **Hanging eye:** attached by a thread unioned at both ends.
+
+  Final union with a voxel remesh, or Blender's exact boolean, then cleanup.
+- **Allowed separate parts are explicit:** only parts that really are separate objects stay apart, such as the jaw (hinged) and the needles (if kept as separate pins). Each is closed and watertight, and touches the skin where it should.
+- **Hard checks, the build fails if any fails:**
+  - connected components (bmesh islands) equal the allowed list;
+  - 0 non-manifold edges and 0 loose vertices or edges;
+  - no self-intersections (BVH overlap test);
+  - consistent outward normals;
+  - every vertex weighted, at most 4 bone influences, weights normalized.
+
+  The same checks apply to Thimble.
+- **Weights:** come from the connected mesh itself (Blender's automatic weights, or the segment weights, then smoothed), so the details bend with the skin because they *are* the skin. No copying weights onto loose pieces.
+
+## 1b. Blender best practices to apply
+I'll check these against current Blender documentation and modelling guides when implementing, and add anything missing.
+- **Clean topology:** mostly quads, even edge density, extra edge loops at the elbows, knees, shoulders, hips, neck and jaw so they deform well, and fewer polygons on flat areas.
+- **Two levels of detail:** a high-detail sculpt (lumps, seams, stitches, fabric) baked into a normal map on a cleaner low-poly mesh. Small detail costs no triangles and the model gets lighter.
+  - **To verify first:** whether the game's reveal shader can use a normal map. That needs UVs (unwrap with sensible seams) and a small shader addition.
+- **Mesh cleanup:**
+  - merge by distance;
+  - delete loose geometry;
+  - recalculate normals;
+  - apply rotation and scale before rigging (object transforms are the identity);
+  - smooth shading with auto-smooth or weighted normals where edges should stay crisp.
+- **Rigging:** sensible bone hierarchy and names, rest pose with identity bone rotations (as now), and deform bones only (no helper bones exported). The limit of 4 weights per vertex matches what glTF and three.js use.
+- **Export:** glTF binary, +Y up, armature modifier kept as a skin, other modifiers applied, only the needed attributes, one material per surface type (fewer draw calls). Check the triangle count and file size against a budget: Mr. Hush about 25 to 35k triangles, Thimble about 8 to 12k.
+- **Verification renders:** front, side, back and close-ups, plus every animation in the viewer, before any notes round.
 
 ## 2. Model fixes (Mr. Hush)
 - **Arms:**
@@ -41,11 +72,11 @@ Before starting a session: reinstall Blender's Python module (`python3 -m venv <
   - the cloth body and sailor romper with real folds and seams;
   - jointed porcelain hands with fingers;
   - every current detail rebuilt as geometry: the crack and its web as grooves, the chipped cheek, the open mouth and teeth, the wrong-way eye, the cap, the glued neck, the torn stomach with the ear-thing inside, the key.
-- **Checks:** the same detail audit and copied weights.
+- **Checks:** the same connected-mesh build and checks (sections 1 and 1b).
 - **Viewer:** a "Thimble (Blender)" tab, and side by side with the current one.
 
 ## 5. Order and checking
-1. Audit and copied weights.
+1. The connected-mesh build and its checks (section 1), with best practices (1b).
 2. Arms, eye, ear and jaw.
 3. IK helper, squeeze grounding and knees.
 4. Door push.
