@@ -4,6 +4,20 @@ From the owner's model-viewer notes. **Don't switch the game to the Blender Mr. 
 
 Before starting a session: reinstall Blender's Python module (`python3 -m venv <dir> && <dir>/bin/pip install bpy`, about 1 minute and 1.1 GB), then `<dir>/bin/python tools/blender/hush.py`.
 
+## 0. Research first: search online for best practices before implementing
+Before writing any model code, search online (with the web search tool) and read current sources. Then write a short summary of the findings into this file, with links, and apply them in sections 1, 1b, 2 and 4.
+
+What to look up:
+- **Character models for games in Blender:** topology and edge loops for deformation, polygon budgets for web and real-time use, low-poly cages with a baked normal map.
+- **Scripting watertight meshes with Blender's Python API:** boolean unions (exact versus fast), voxel remesh, making meshes manifold, cleanup and validation (non-manifold, loose parts, self-intersection checks).
+- **Plush and stuffed-toy modelling:** seams, stitches, fabric folds; cloth simulation for a stuffed look.
+- **Porcelain doll modelling:** a jointed doll body, cracks and chips as geometry.
+- **Rigging and skinning for glTF and three.js:** bone orientation, automatic weights versus hand weights, the 4-influence limit, weight smoothing, export settings.
+- **Inverse kinematics in three.js:** two-bone IK and CCD, and how to plant a hand on a moving surface.
+- **Baking normal maps in Blender headless:** Cycles bake from a script, UV unwrapping by script.
+
+Don't skip this step to save time: the model rebuild depends on it.
+
 ## 1. Properly built models: one connected mesh, no floating pieces (owner's requirement)
 The model must actually be connected in Blender, not only appear connected because the pieces move together in animation. Rebuild the pipeline so:
 - **Details are part of the skin, not separate objects resting on it.**
@@ -76,6 +90,7 @@ I'll check these against current Blender documentation and modelling guides when
 - **Viewer:** a "Thimble (Blender)" tab, and side by side with the current one.
 
 ## 5. Order and checking
+0. The online research and its summary (section 0).
 1. The connected-mesh build and its checks (section 1), with best practices (1b).
 2. Arms, eye, ear and jaw.
 3. IK helper, squeeze grounding and knees.
