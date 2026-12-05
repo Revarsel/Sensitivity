@@ -126,11 +126,34 @@ out vec3 vNormal;
 out vec3 vViewNormal;
 out float vViewZ;
 out vec2 vUv;
+#ifdef USE_SKINNING
+// skinned meshes (the Blender-built characters): the same skinning maths as three.js. The renderer
+// fills these for any SkinnedMesh, whatever the material.
+in vec4 skinIndex;
+in vec4 skinWeight;
+uniform mat4 bindMatrix;
+uniform mat4 bindMatrixInverse;
+uniform highp sampler2D boneTexture;
+mat4 getBoneMatrix(const in float i) {
+  int size = textureSize(boneTexture, 0).x;
+  int j = int(i) * 4;
+  int x = j % size, y = j / size;
+  return mat4(texelFetch(boneTexture, ivec2(x, y), 0), texelFetch(boneTexture, ivec2(x + 1, y), 0),
+              texelFetch(boneTexture, ivec2(x + 2, y), 0), texelFetch(boneTexture, ivec2(x + 3, y), 0));
+}
+#endif
 void main() {
-  vec4 wp = modelMatrix * vec4(position, 1.0);
+  vec3 pos = position, nrm = normal;
+#ifdef USE_SKINNING
+  mat4 skin = getBoneMatrix(skinIndex.x) * skinWeight.x + getBoneMatrix(skinIndex.y) * skinWeight.y
+            + getBoneMatrix(skinIndex.z) * skinWeight.z + getBoneMatrix(skinIndex.w) * skinWeight.w;
+  pos = (bindMatrixInverse * skin * bindMatrix * vec4(position, 1.0)).xyz;
+  nrm = (bindMatrixInverse * skin * bindMatrix * vec4(normal, 0.0)).xyz;
+#endif
+  vec4 wp = modelMatrix * vec4(pos, 1.0);
   vWorldPos = wp.xyz;
   mat3 nm = transpose(inverse(mat3(modelMatrix)));
-  vNormal = normalize(nm * normal);
+  vNormal = normalize(nm * nrm);
   vViewNormal = normalize(mat3(viewMatrix) * vNormal);
   vec4 mv = viewMatrix * wp;
   vViewZ = -mv.z;
@@ -290,7 +313,7 @@ const ADDITIVE = {
 
 /**
  * Create a reveal material.
- * @param {object} o { color, pattern, scale, tint, emissive, emissiveColor, side }
+ * @param {object} o { color, pattern, scale, tint, emissive, emissiveColor, side, skinned (for a SkinnedMesh) }
  */
 export function revealMaterial(o = {}) {
   const mat = new THREE.RawShaderMaterial({
@@ -308,6 +331,7 @@ export function revealMaterial(o = {}) {
     defines: {
       ...(o.map ? { USE_MAP: 1 } : {}),
       ...(o.cutout ? { MAP_CUTOUT: 1 } : {}),
+      ...(o.skinned ? { USE_SKINNING: 1 } : {}),
     },
     side: o.side ?? THREE.FrontSide,
     transparent: false,

@@ -7,8 +7,8 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
-      // the game, and the sound test page (sounds.html: every sound, with notes for a listening pass)
-      input: { main: 'index.html', sounds: 'sounds.html' },
+      // the game, the sound test page (sounds.html) and the model viewer (models.html), tools with notes for review passes
+      input: { main: 'index.html', sounds: 'sounds.html', models: 'models.html' },
     },
   },
 });

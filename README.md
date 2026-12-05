@@ -15,6 +15,8 @@ npm run build      # production build in dist/
 npm run preview    # serve the production build
 ```
 
+`/models.html` is a model viewer: Mr. Hush and Thimble drawn as in the game, every animation playable, with notes. Mr. Hush's new model is built in Blender from `tools/blender/hush.py` (see `docs/ARCHITECTURE.md`).
+
 `/sounds.html` (on the dev server or the deployed site) is a sound test page: every sound in the game, playable on its own or in scenes, with its own volume and pitch, quick change tags and a comment box next to each, for a listening pass.
 
 Use a desktop browser with WebGL2 (Chrome, Edge, Firefox or Safari 16+). Headphones are strongly recommended, because the audio is positional and much of the game is heard rather than seen.
