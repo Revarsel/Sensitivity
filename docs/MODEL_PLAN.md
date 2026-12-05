@@ -4,6 +4,10 @@ From the owner's model-viewer notes. **Don't switch the game to the Blender Mr. 
 
 Before starting a session: reinstall Blender's Python module (`python3 -m venv <dir> && <dir>/bin/pip install bpy`, about 1 minute and 1.1 GB), then `<dir>/bin/python tools/blender/hush.py`.
 
+## Progress
+- **Steps 0 to 3 done** (scheduled run): research summarised below; Mr. Hush rebuilt as one connected watertight mesh plus the jaw, with hard checks (all pass); thicker, bent arms angled clear of the body, the right eye a proper button, the torn ear attached at its root, the jaw as the lower snout in its own slot (no clipping); knees, two-bone IK (`src/entities/IK.js`) keeping feet on and paws above the floor in the doorway squeeze. Found on the way: the Exact boolean solver was unreliable here; the Manifold solver with one closed object per primitive works. Arms that touch the body get fused to it and tear when they move, so the arms rest angled out.
+- **Next:** step 4 (door push), 5 (hiding-spot sequences), 6 (asleep), 7 (Thimble in Blender).
+
 ## 0. Research first: search online for best practices before implementing
 Before writing any model code, search online (with the web search tool) and read current sources. Then write a short summary of the findings into this file, with links, and apply them in sections 1, 1b, 2 and 4.
 
@@ -17,6 +21,16 @@ What to look up:
 - **Baking normal maps in Blender headless:** Cycles bake from a script, UV unwrapping by script.
 
 Don't skip this step to save time: the model rebuild depends on it.
+
+### Research findings (step 0, done)
+- **Booleans (Blender manual):** the *Exact* solver is the robust one (exact arithmetic) and handles overlapping and self-intersecting inputs with its *Self* option. Booleans are only guaranteed on manifold (closed) inputs, so every part we fuse must be a closed mesh: voxel-remeshed skins and closed primitives qualify. Exact is slow on big meshes, which is fine for an offline build. [Boolean modifier, Blender 4.5 manual](https://docs.blender.org/manual/en/4.5/modeling/modifiers/generate/booleans.html), [2.91 notes](https://developer.blender.org/docs/release_notes/2.91/modeling/)
+- **Validation:** Blender's own 3D-Print Toolbox checks edges with `is_manifold`, finds loose vertices and edges (no linked edges or faces), and finds self-intersections with a BVH-tree overlap test. We use the same tests, plus island counting. [print3d analyze.py](https://projects.blender.org/api/v1/repos/extensions/print3d_toolbox/raw/source/operators/analyze.py), [cleanup.py](https://projects.blender.org/api/v1/repos/extensions/print3d_toolbox/raw/source/operators/cleanup.py)
+- **Skin weights:** glTF carries 4 joints per vertex per set, and three.js uses only the first set, so at most 4 influences, normalized so they sum to 1 (otherwise vertices shrink or swell as they move). Remove zero weights (Clean Weights). [Vulkan glTF Blender workflow](https://docs.vulkan.org/tutorial/latest/Advanced_glTF/Tooling_Production_Pipeline/02_blender_workflow.html), [weight count check](https://docs.readyplayer.me/asset-creation-guide/validation/validation-checks/skinning-validations/check-skin-weight-influences-count)
+- **Deformation:** quads and edge loops at the joints help, but bad bends are more often bad weights than too few loops. Test every joint through its full range of motion, and the Armature modifier's *preserve volume* option prevents collapse at the joints. [Quads, edge loops and joints](https://www.oreilly.com/library/view/animating-with-blender/9780080928111/9780080928111_ch05lev2sec7.html), [BlenRig mesh deform](https://studio.blender.org/blog/blenrig-4-things-you-should-know-about-mesh-deform), [weight painting thread](https://blenderartists.org/t/weight-painting-is-difficult-is-my-characters-anatomy-at-fault/1178973)
+- **Inverse kinematics:** three.js ships only an iterative solver (`CCDIKSolver`), and CCD bends legs oddly. For arms and legs the usual choice is a closed-form two-bone solve (the law of cosines, with a pole to choose which way the knee or elbow points). We write that ourselves. [CCDIKSolver docs](https://threejs.org/docs/pages/CCDIKSolver.html), [leg IK thread](https://discourse.threejs.org/t/help-with-walk-animation-using-ik-solver/17753)
+- **Plush:** plush tools inflate a mesh with pressure and sew along marked seams, so seams are the pattern lines. Our seams follow pattern-like lines (front, sides, crown, arms). [Pillow-It docs](https://superhivemarket.com/products/pillow-it/docs), [Sew your own Suzanne](https://www.blendernation.com/2021/09/09/sew-your-own-suzanne/)
+
+**Decision:** build closed parts, fuse them with one *Exact* union (plus differences for the tear, the mouth and the jaw slot), so the result is one connected manifold mesh, plus the hinged jaw as its own closed part. Then decimate to the budget, compute weights on the final mesh, and run the hard checks. The build fails if any check fails.
 
 ## 1. Properly built models: one connected mesh, no floating pieces (owner's requirement)
 The model must actually be connected in Blender, not only appear connected because the pieces move together in animation. Rebuild the pipeline so:

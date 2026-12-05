@@ -147,8 +147,10 @@ void main() {
 #ifdef USE_SKINNING
   mat4 skin = getBoneMatrix(skinIndex.x) * skinWeight.x + getBoneMatrix(skinIndex.y) * skinWeight.y
             + getBoneMatrix(skinIndex.z) * skinWeight.z + getBoneMatrix(skinIndex.w) * skinWeight.w;
-  pos = (bindMatrixInverse * skin * bindMatrix * vec4(position, 1.0)).xyz;
-  nrm = (bindMatrixInverse * skin * bindMatrix * vec4(normal, 0.0)).xyz;
+  mat4 sk = bindMatrixInverse * skin * bindMatrix;
+  pos = (sk * vec4(position, 1.0)).xyz;
+  // normals need the inverse transpose: the torso squashes (the doorway) and scales unevenly
+  nrm = transpose(inverse(mat3(sk))) * normal;
 #endif
   vec4 wp = modelMatrix * vec4(pos, 1.0);
   vWorldPos = wp.xyz;

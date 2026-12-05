@@ -136,6 +136,7 @@ class HushActor {
       pulses.emit({ x: this.pos.x, y: 0.05, z: this.pos.z, radius: hunting ? 6.5 : 4.2, strength: hunting ? 1 : 0.8, color: PULSE.HUSH, speed: 9, euclid: true });
     }
     animateHush(this.m, dt, this.t, this.phase);
+    if (this.m.after) this.m.after(dt);
   }
 }
 
