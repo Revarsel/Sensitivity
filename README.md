@@ -15,7 +15,7 @@ npm run build      # production build in dist/
 npm run preview    # serve the production build
 ```
 
-`/models.html` is a model viewer: Mr. Hush and Thimble drawn as in the game, every animation playable, with notes. Both are built in Blender from code (`tools/blender/hush.py`, `tools/blender/thimble.py`; see `docs/ARCHITECTURE.md`) and the game uses those models. So is the house's structure (`tools/blender/house.py`, from the layout in `src/world/layout.json`).
+`/models.html` is a model viewer: Mr. Hush and Thimble drawn as in the game, every animation playable, with notes. Both are built in Blender from code (`tools/blender/hush.py`, `tools/blender/thimble.py`; see `docs/ARCHITECTURE.md`) and the game uses those models. The house's structure is built in Blender too (`tools/blender/house.py`, from the layout in `src/world/layout.json`); the game uses it only with `?blenderShell` for now.
 
 `/sounds.html` (on the dev server or the deployed site) is a sound test page: every sound in the game, playable on its own or in scenes, with its own volume and pitch, quick change tags and a comment box next to each, for a listening pass.
 
