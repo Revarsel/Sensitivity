@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { buildGroup } from '../world/Builder.js';
 import { revealMaterial, PAT } from '../render/RevealMaterial.js';
+import { loadThimbleModel } from './ThimbleGltf.js';
 
 // Thimble: Cradle & Co.'s porcelain "rocking companion", sitting in June's rocking chair in front of
 // her north window. In the holdout his chair is behind you and he grows restless when nobody sings to
@@ -43,19 +44,22 @@ export class Thimble {
     this.watched = false;
 
     // his own materials: they glow faintly with moonlight (more the closer he gets) and in the kill
-    const mk = (color, pattern = PAT.PLAIN, scale = 0.4, map) => revealMaterial({ color, pattern, scale, map, emissiveColor: MOON, emissive: 0 });
+    // (matSpec keeps each material's options, so the Blender model can rebuild them skinned)
+    this.matSpec = {};
+    const spec = (name, o) => { this.matSpec[name] = o; return revealMaterial(o); };
+    const mk = (name, color, pattern = PAT.PLAIN, scale = 0.4, map) => spec(name, { color, pattern, scale, map, emissiveColor: MOON, emissive: 0 });
     const glaze = crazingTexture();
     const mat = {
-      porcelain: mk(0xd2d0c8, PAT.PLAIN, 0.3, glaze), romper: mk(0x4a6a9a, PAT.FABRIC, 1.6), collar: mk(0xbab3a6, PAT.FABRIC, 1.6),
-      hair: mk(0x3a2a20), shoe: mk(0x151417), lip: mk(0x8a2420), brow: mk(0x16130f), mouthIn: mk(0x140707),
-      rouge: mk(0xb07a74), sclera: mk(0xddd8cb), tooth: mk(0xe4dfd2), glue: mk(0x8a7440), brass: mk(0x9c8650, PAT.METAL, 1),
-      cloth: mk(0x9c8f78, PAT.FABRIC, 2.2), thread: mk(0x1e1c1a), stain: mk(0x2b2a30, PAT.FABRIC, 1.6), chip: revealMaterial({ color: 0x1c1714, pattern: PAT.PLAIN }),
-      stuffing: mk(0xc9c2b2, PAT.STUFFING, 1), wet: revealMaterial({ color: 0x7a1a14, pattern: PAT.BLOOD, scale: 2, emissiveColor: 0x7a1810, emissive: 0 }),
+      porcelain: mk('porcelain', 0xd2d0c8, PAT.PLAIN, 0.3, glaze), romper: mk('romper', 0x4a6a9a, PAT.FABRIC, 1.6), collar: mk('collar', 0xbab3a6, PAT.FABRIC, 1.6),
+      hair: mk('hair', 0x3a2a20), shoe: mk('shoe', 0x151417), lip: mk('lip', 0x8a2420), brow: mk('brow', 0x16130f), mouthIn: mk('mouthIn', 0x140707),
+      rouge: mk('rouge', 0xb07a74), sclera: mk('sclera', 0xddd8cb), tooth: mk('tooth', 0xe4dfd2), glue: mk('glue', 0x8a7440), brass: mk('brass', 0x9c8650, PAT.METAL, 1),
+      cloth: mk('cloth', 0x9c8f78, PAT.FABRIC, 2.2), thread: mk('thread', 0x1e1c1a), stain: mk('stain', 0x2b2a30, PAT.FABRIC, 1.6), chip: spec('chip', { color: 0x1c1714, pattern: PAT.PLAIN }),
+      stuffing: mk('stuffing', 0xc9c2b2, PAT.STUFFING, 1), wet: spec('wet', { color: 0x7a1a14, pattern: PAT.BLOOD, scale: 2, emissiveColor: 0x7a1810, emissive: 0 }),
     };
     this.mats = Object.values(mat);
     // the glass pupils and what is inside him glow red with his restlessness
-    this.eyeMat = revealMaterial({ color: 0x111014, pattern: PAT.PLAIN, emissiveColor: 0xff2414, emissive: 0 });
-    this.holeMat = revealMaterial({ color: 0x0c0606, pattern: PAT.PLAIN, emissiveColor: 0x9a140a, emissive: 0 }); // the chipped cheek: dark, a little red leaking out
+    this.eyeMat = spec('eye', { color: 0x111014, pattern: PAT.PLAIN, emissiveColor: 0xff2414, emissive: 0 });
+    this.holeMat = spec('hole', { color: 0x0c0606, pattern: PAT.PLAIN, emissiveColor: 0x9a140a, emissive: 0 }); // the chipped cheek: dark, a little red leaking out
 
     // ---- surface decals: geometry built with +z as the outward normal, placed on an ellipsoid
     const V = (x, y, z) => new THREE.Vector3(x, y, z), Z = V(0, 0, 1), ONE = V(1, 1, 1);
@@ -243,6 +247,22 @@ export class Thimble {
     this.torso = torso; this.neck = neck; this.head = head;
 
     this.reset();
+  }
+
+  // The Blender-built doll (public/models/thimble.glb, ThimbleGltf.js) replaces the procedural one: same
+  // pivots and part names, so everything else here drives it unchanged. Resolves true once swapped (the
+  // procedural doll stays if it fails to load).
+  async useBlenderModel() {
+    let m;
+    try { m = await loadThimbleModel(this.matSpec); } catch (e) { console.warn('thimble.glb did not load; using the procedural Thimble', e); return false; }
+    this.doll.clear();
+    this.doll.add(m.root);
+    Object.assign(this, { torso: m.torso, neck: m.neck, head: m.head, key: m.key, arms: m.arms, legs: m.legs, listeners: m.listeners });
+    this.mats = Object.entries(m.mats).filter(([n]) => n !== 'eye' && n !== 'hole').map(([, v]) => v);
+    this.eyeMat = m.eyeMat; this.holeMat = m.holeMat; this.mouthIn = m.mats.mouthIn;
+    this.blender = true;
+    this.pose(0, this.ph || 0);
+    return true;
   }
 
   get worldPos() {

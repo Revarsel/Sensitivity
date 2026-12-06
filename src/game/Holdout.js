@@ -73,6 +73,7 @@ export class Holdout {
     const rk = game.house.rocker.position;
     this.dollYaw = Math.atan2(-(rk.x - seat.x), -(rk.z - seat.z)); // his chair, behind you
     this.thimble = new Thimble(game, game.house.rocker);
+    this.thimble.useBlenderModel(); // (swaps in the Blender-built doll once it loads)
     this.echoes = [];
     // a sound of yours that reaches the window lights the glass, and whatever is outside it
     game.on('sound', (o) => this.onSound(o));

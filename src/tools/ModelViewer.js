@@ -238,13 +238,15 @@ const THIMBLE_ANIMS = {
   cling: { label: 'On your face (the kill)' },
 };
 class ThimbleActor {
-  constructor() {
+  constructor(blender = false) {
     const rocker = buildGroup((b) => P.rockingChair(b, M));
     rocker.position.set(-0.9, 0, -0.6);
+    this.ox = 0; // side by side: shifted along x
     rocker.rotation.y = 0.5;
     scene.add(rocker);
     this.rocker = rocker;
     this.th = new Thimble(fakeGame, rocker);
+    this.ready = blender ? this.th.useBlenderModel() : Promise.resolve(true);
     this.anim = 'crawl';
     this.t = 0;
     this.agit = 0.5;
@@ -252,7 +254,8 @@ class ThimbleActor {
   }
   set visible(v) { this.rocker.visible = v; this.th.doll.visible = v; }
   update(dt) {
-    const th = this.th, d = th.doll;
+    const th = this.th, d = th.doll, ox = this.ox;
+    this.rocker.position.x = -0.9 + ox;
     this.t += dt;
     fakeGame.time = this.t;
     th.a = this.agit;
@@ -280,16 +283,16 @@ class ThimbleActor {
         th.pose(k, th.ph = (th.ph || 0) + dt * 0.6);
       } else if (this.anim === 'crawl') {
         const x = ((this.t * 0.42) % 3) - 1.5;
-        d.position.set(x, 0, 0.3);
+        d.position.set(x + ox, 0, 0.3);
         d.rotation.y = Math.PI / 2;
         th.ph = (th.ph || 0) + dt * 0.42 * 26;
         th.pose(1, th.ph);
       } else if (this.anim === 'frozen') {
-        d.position.set(0, 0, 0.3);
+        d.position.set(ox, 0, 0.3);
         d.rotation.y = 0.4;
         th.pose(1, this.frozenPh);
       } else if (this.anim === 'cling') {
-        d.position.set(0, 0.9, 0.3);
+        d.position.set(ox, 0.9, 0.3);
         th.ph = (th.ph || 0) + dt * 34;
         th.tilt = 0.3 + Math.sin(this.t * 23) * 0.2;
         th.pose(0, th.ph, 1);
@@ -309,6 +312,10 @@ scene.add(oldHush.m.root);
 actors.current = oldHush;
 const thimble = new ThimbleActor();
 actors.thimble = thimble;
+const thimbleB = new ThimbleActor(true); // the Blender-built doll
+actors.thimbleB = thimbleB;
+const isDoll = (t) => t.startsWith('thimble');
+const dolls = () => [thimble, thimbleB].filter((a) => a.th.doll.visible);
 let newHush = null;
 let loadError = null;
 const ready = loadHushModel('models/hush.glb').then((m) => {
@@ -324,11 +331,14 @@ function applyTab() {
   hideSpotProps();
   oldHush.m.root.visible = t === 'current' || t === 'compare';
   if (newHush) newHush.m.root.visible = t === 'blender' || t === 'compare';
-  thimble.visible = t === 'thimble';
+  thimble.visible = t === 'thimble' || t === 'thimbles';
+  thimbleB.visible = t === 'thimbleB' || t === 'thimbles';
+  thimble.ox = t === 'thimbles' ? -0.55 : 0;
+  thimbleB.ox = t === 'thimbles' ? 0.55 : 0;
   oldHush.home = t === 'compare' ? -0.9 : 0;
   if (newHush) newHush.home = t === 'compare' ? 0.9 : 0;
-  controls.target.set(0, t === 'thimble' ? 0.4 : 1.25, 0);
-  if (t === 'thimble') camera.position.set(1.4, 1.0, 2.2);
+  controls.target.set(0, isDoll(t) ? 0.4 : 1.25, 0);
+  if (isDoll(t)) camera.position.set(1.4, 1.0, t === 'thimbles' ? 2.8 : 2.2);
   else camera.position.set(2.6, 2.0, t === 'compare' ? 5.2 : 4.2);
   controls.update();
   renderPanel();
@@ -373,7 +383,7 @@ function lightFace(a, k = 1) {
   pulses.emit({ x: _head.x, y: _head.y, z: _head.z, radius: 2.6, strength: k, color: PULSE.HUSH, speed: 30, hold: 0.5, tail: 0.6, euclid: true });
 }
 function jumpscare() {
-  if (view.tab === 'thimble') { view.tab = 'blender'; applyTab(); }
+  if (isDoll(view.tab)) { view.tab = 'blender'; applyTab(); }
   const a = view.tab === 'current' ? oldHush : (newHush || oldHush);
   if (scare) endScare();
   startAudio();
@@ -448,7 +458,7 @@ function step(dt) {
   if (!view.paused) {
     const d = dt * view.speed;
     time += d;
-    if (view.tab === 'thimble') thimble.update(d);
+    if (isDoll(view.tab)) for (const a of dolls()) a.update(d);
     else for (const a of hushes()) a.update(d);
     // the nightlight's slow breathing glow, and (if on) your own sound every few seconds
     if ((nightT -= d) <= 0) { nightT = 2.4; pulses.emit({ x: -2.5, y: 0.3, z: 1.5, radius: 6.5, strength: 0.42, color: PULSE.WORLD, speed: 4, linger: 1.8, euclid: true }); }
@@ -471,10 +481,10 @@ function frame(now) {
 if (!manual) requestAnimationFrame(frame);
 // for headless checks: ?manual, then __viewer.step(seconds) and a screenshot
 window.__viewer = {
-  ready, view, actors, pulses, clap, jumpscare,
+  ready: Promise.all([ready, thimbleB.ready]), view, actors, pulses, clap, jumpscare,
   step: (sec, fps = 30) => { for (let i = 0; i < Math.round(sec * fps); i++) step(1 / fps); },
   set: (o) => { Object.assign(view, o); applyTab(); },
-  anim: (name) => { for (const a of [oldHush, newHush, thimble]) if (a && (HUSH_ANIMS[name] && a !== thimble || THIMBLE_ANIMS[name] && a === thimble)) a.anim = name; demoDoor.group.visible = false; hideSpotProps(); renderPanel(); },
+  anim: (name) => { for (const a of [oldHush, newHush, thimble, thimbleB]) if (a && (HUSH_ANIMS[name] && !(a instanceof ThimbleActor) || THIMBLE_ANIMS[name] && a instanceof ThimbleActor)) a.anim = name; demoDoor.group.visible = false; hideSpotProps(); renderPanel(); },
   demoDoor,
   camera, controls,
 };
@@ -523,14 +533,14 @@ function noteBox(key, tags, placeholder) {
   return box;
 }
 
-const TABS = { blender: 'Mr. Hush (Blender)', current: 'Mr. Hush (current)', compare: 'Side by side', thimble: 'Thimble' };
+const TABS = { blender: 'Mr. Hush (Blender)', current: 'Mr. Hush (current)', compare: 'Side by side', thimbleB: 'Thimble (Blender)', thimble: 'Thimble (current)', thimbles: 'Thimbles side by side' };
 const panel = document.getElementById('panel');
 function renderPanel() {
-  const t = view.tab, isThimble = t === 'thimble';
+  const t = view.tab, isThimble = isDoll(t);
   const anims = isThimble ? THIMBLE_ANIMS : HUSH_ANIMS;
-  const actor = isThimble ? thimble : (newHush || oldHush);
+  const actor = isThimble ? (t === 'thimble' ? thimble : thimbleB) : (newHush || oldHush);
   const curAnim = actor.anim;
-  const name = { blender: 'hush (blender)', current: 'hush (current)', compare: 'hush (both)', thimble: 'thimble' }[t];
+  const name = { blender: 'hush (blender)', current: 'hush (current)', compare: 'hush (both)', thimbleB: 'thimble (blender)', thimble: 'thimble (current)', thimbles: 'thimble (both)' }[t];
   const copyBox = el('textarea', { class: 'export', readonly: '', style: 'display:none' });
   const copy = el('button', { onclick: async () => {
     const lines = Object.entries(notes).filter(([, v]) => !isEmpty(v)).map(([k, v]) => `${k}: ${[v.tags.join(', ').toLowerCase(), (v.text || '').trim() ? `"${v.text.trim().replace(/\s+/g, ' ')}"` : ''].filter(Boolean).join('; ')}`);
@@ -548,13 +558,13 @@ function renderPanel() {
       poseBox.append(slider(c, lim[0], lim[1], 0.01, actor.m.pose[c] || 0, (v) => { for (const a of hushes()) { a.override ||= {}; a.override[c] = v; } }));
     }
   } else {
-    poseBox.append(slider('Restlessness', 0, 1, 0.01, thimble.agit, (v) => { thimble.agit = v; }));
-    poseBox.append(slider('Frozen pose', 0, 6.28, 0.01, thimble.frozenPh, (v) => { thimble.frozenPh = v; }));
+    poseBox.append(slider('Restlessness', 0, 1, 0.01, actor.agit, (v) => { thimble.agit = thimbleB.agit = v; }));
+    poseBox.append(slider('Frozen pose', 0, 6.28, 0.01, actor.frozenPh, (v) => { thimble.frozenPh = thimbleB.frozenPh = v; }));
   }
   panel.replaceChildren(el('div', { class: 'st' },
     el('h1', {}, 'Model viewer'),
     el('div', { class: 'tabs' }, Object.entries(TABS).map(([k, v]) => el('button', { class: k === t ? 'on' : '', onclick: () => { view.tab = k; applyTab(); } }, v))),
-    loadError && t !== 'current' && t !== 'thimble' ? el('p', { class: 'hot' }, 'Could not load models/hush.glb: ' + loadError.message) : null,
+    loadError && !['current', 'thimble', 'thimbleB', 'thimbles'].includes(t) ? el('p', { class: 'hot' }, 'Could not load models/hush.glb: ' + loadError.message) : null,
     el('h2', {}, 'View'),
     el('div', { class: 'ctl' },
       el('button', { class: view.light === 'game' ? 'on' : '', onclick: () => { view.light = 'game'; renderPanel(); } }, 'Game look'),
