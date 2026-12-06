@@ -77,8 +77,10 @@ export class Game {
       const w = this.house.field.wallsBetween(l.x, l.z, x, z);
       return Math.min(1, w * 0.45);
     };
-    // the code-built shell is drawn; ?blenderShell swaps in the Blender-built one (house.glb) when it loads
-    this.house.shellReady = new URLSearchParams(location.search).has('blenderShell') ? this.house.useBlenderShell() : Promise.resolve();
+    // the code-built house is drawn; ?blenderHouse (or ?blenderShell) swaps in the Blender-built one
+    // (house.glb: shell, furniture, rugs, decals) when it loads
+    const q = new URLSearchParams(location.search);
+    this.house.shellReady = q.has('blenderHouse') || q.has('blenderShell') ? this.house.useBlenderHouse() : Promise.resolve();
     this.nav = new NavGrid(this.house.field, this.house.colliders);
     for (const d of this.house.doors) if (d.locked) this.nav.setDoorBlocked(d.id, true);
 

@@ -142,7 +142,7 @@
     {"decal": "bloodSplat", "x": 7.6, "y": 0.004, "z": 1.6, "w": 1.2, "h": 1.2, "kind": "floor", "rot": 0.4},
     {"decal": "bloodSplat2", "x": 8.8, "y": 0.004, "z": 3.6, "w": 0.9, "h": 0.9, "kind": "floor", "rot": 2.1},
     {"decal": "bloodHand", "x": 6.586, "y": 0.9, "z": 2.4, "w": 0.7, "h": 0.7, "kind": "wallE"},
-    {"decal": "bloodSmear", "x": 7.0, "y": 1.0, "z": 0.094, "w": 1.2, "h": 0.9, "kind": "wallN"},
+    {"decal": "bloodSmear", "x": 7.2, "y": 1.0, "z": 0.094, "w": 1.2, "h": 0.9, "kind": "wallN", "about": "was at x 7.0, poking through the wall into Diane's room"},
     {"prop": "stuffing", "x": 7.2, "z": 2.0, "turn": 0, "args": ["line"]},
     {"prop": "ceilingLamp", "x": 8.25, "z": 2.5, "turn": 0},
     {"rug": "rugBlue", "box": [12.6, 1.6, 15.2, 3.8]},
