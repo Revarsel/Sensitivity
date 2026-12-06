@@ -182,7 +182,7 @@ export class UI {
   <div id="noise"><div class="label"><span>Noise</span><b id="noise-state">Quiet</b></div><canvas id="noise-cv" width="340" height="68"></canvas><div class="stam" id="stam"><i id="stam-i"></i></div></div>
   <div id="breath"><div class="label"><kbd data-bind="breath">Space</kbd>Breath</div><div class="bar"><i id="breath-i"></i></div></div>
   <div id="doorfight"><div class="t">Hold the door</div><div class="seq" id="df-seq"></div><div class="bar"><i id="df-gap"></i></div><div class="cap">How far he has it open</div></div>
-  <div id="struggle"><div class="t">Break free</div><div class="keys"><kbd id="k-a" data-bind="left">A</kbd><kbd id="k-d" data-bind="right">D</kbd></div><div class="bar"><i id="struggle-i"></i></div></div>
+  <div id="struggle"><div class="t">Break free</div><div class="sub"></div><div class="keys"><kbd id="k-a" data-bind="left">A</kbd><kbd id="k-d" data-bind="right">D</kbd></div><div class="bar"><i id="struggle-i"></i></div></div>
   <div id="clock"><div class="time" id="clock-t">3:00<small>AM</small></div><span class="label">Until dawn</span><div class="hstat"><span class="label" id="hs-bat">Battery 100%</span><span class="label" id="hs-song">Lullaby ready</span></div></div>
   <div id="inventory"><span class="label">Carrying<span class="dash"></span></span><ul id="inv-list"></ul></div>
   <div id="tape"><div id="tape-svg"></div><div class="meta"><span id="tape-title">Tape</span><b id="tape-time">00:00</b></div></div>
@@ -648,12 +648,26 @@ export class UI {
     d.classList.toggle('wrong', !!st.wrong);
     this.el('df-gap').style.width = Math.round(st.gap * 100) + '%';
   }
-  struggle(on, progress = 0, next = 'A') {
-    this.el('struggle').classList.toggle('on', on);
+  // mode 'mash' (next = 'A' | 'D': the key to tap), 'jaw' (next 'go' while his jaw is open widest) or
+  // 'still' (next 'hold' while you hold your breath); key = the key's label for jaw and still
+  struggle(on, progress = 0, next = 'A', mode = 'mash', key = '') {
+    const el = this.el('struggle');
+    el.classList.toggle('on', on);
     if (!on) return;
-    this.el('struggle-i').style.width = Math.round(progress * 100) + '%';
-    this.el('k-a').classList.toggle('next', next === 'A');
-    this.el('k-d').classList.toggle('next', next === 'D');
+    if (this._strMode !== mode + key) {
+      this._strMode = mode + key;
+      el.dataset.mode = mode;
+      el.querySelector('.t').textContent = { mash: 'Break free', jaw: 'Shove his jaw', still: 'Play dead' }[mode];
+      el.querySelector('.sub').textContent = { mash: '', jaw: 'when it opens widest', still: 'hold your breath. Don’t move.' }[mode];
+      el.querySelector('.keys').innerHTML = mode === 'mash'
+        ? `<kbd id="k-a" data-bind="left">${this.input ? this.input.label('left') : 'A'}</kbd><kbd id="k-d" data-bind="right">${this.input ? this.input.label('right') : 'D'}</kbd>`
+        : `<kbd id="k-one" class="wide">${key}</kbd>`;
+    }
+    this.el('struggle-i').style.width = Math.round(Math.min(1, progress) * 100) + '%';
+    if (mode === 'mash') {
+      this.el('k-a').classList.toggle('next', next === 'A');
+      this.el('k-d').classList.toggle('next', next === 'D');
+    } else this.el('k-one').classList.toggle('next', next === 'go' || next === 'hold');
   }
   clock(on, h, m) {
     this.el('clock').classList.toggle('on', on);

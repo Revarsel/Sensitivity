@@ -638,6 +638,9 @@ input[type=range].slider:hover::-webkit-slider-thumb { background: var(--blood);
 #struggle .keys { margin: 16px 0 18px; display: flex; gap: 14px; justify-content: center; }
 #struggle .keys kbd { width: 44px; height: 44px; font-size: 15px; margin: 0; transition: background 0.08s, border-color 0.08s; }
 #struggle .keys kbd.next { border-color: var(--blood); background: rgba(142, 27, 22, 0.35); }
+#struggle .keys kbd.wide { width: auto; min-width: 44px; padding: 0 14px; }
+#struggle .sub { font-family: var(--mono); font-size: 11px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--bone-dim); margin-top: 6px; min-height: 1em; }
+#struggle[data-mode="still"].on { animation: none; } /* playing dead: no shaking */
 #struggle .bar { width: 280px; height: 2px; background: rgba(216, 209, 194, 0.15); margin: 0 auto; position: relative; }
 #struggle .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--blood); width: 0; }
 

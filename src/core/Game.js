@@ -24,6 +24,14 @@ const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a
 // progress drains STRUGGLE_DRAIN per second. About 4.3 alternating taps a second escapes (it used
 // to need ~6.5 in 3.4 s, which was too much).
 const STRUGGLE_TIME = 4.6, STRUGGLE_TAP = 0.09, STRUGGLE_DRAIN = 0.14;
+// The other two ways out of his grip (startStruggle picks one; the first grab is always the tapping).
+// Shove the jaw: his jaw opens and shuts every JAW_PERIOD s; press interact within JAW_WINDOW s (x the
+// difficulty's struggle multiplier) of its widest, JAW_HITS times, within JAW_TIME. A press off the beat
+// costs a hit. Play dead: he lifts you to his ear and listens; hold your breath within STILL_GRACE s and
+// keep holding it, touching nothing else, for STILL_TIME s (/ the multiplier), within STILL_LIMIT.
+const JAW_PERIOD = 1.15, JAW_WINDOW = 0.17, JAW_HITS = 3, JAW_TIME = 6.0;
+const STILL_TIME = 3.4, STILL_GRACE = 0.8, STILL_LIMIT = 6.5;
+const STRUGGLE_START = 0.55; // the scare's first moment, before any input counts
 // how far in front of you he holds you when he grabs (his face fits the view)
 const GRAB_DIST = 1.15;
 // strength of the faint glow around the player (RevealMaterial near-field, 3 m)
@@ -798,7 +806,7 @@ export class Game {
       this.ui.hint('Run.', 2200, true);
     }, () => {
       // why: what gave you away, or that it was a second grab too soon
-      this.deathCause = canEscape ? 'struggle:' + (h.grabCause || 'step') : 'recatch';
+      this.deathCause = canEscape ? 'struggle:' + (h.grabCause || 'step') + ':' + (this.lastStruggleFail || 'mash') : 'recatch';
       this.die();
     });
   }
@@ -816,8 +824,20 @@ export class Game {
     this.startStruggle(false, () => {}, () => this.die(true));
   }
 
+  // mode: 'mash' (tap left and right in turn), 'jaw' (shove his jaw as it opens widest) or 'still' (play
+  // dead: hold your breath, touch nothing). The first grab you can escape is always 'mash'; after that
+  // they rotate, never the same one twice running. Unwinnable grabs are a short 'mash'.
   startStruggle(canEscape, onWin, onLose) {
-    this.struggle = { t: 0, p: 0, next: 'A', canEscape, onWin, onLose, dur: canEscape ? STRUGGLE_TIME : 1.2 };
+    let mode = 'mash';
+    if (canEscape) {
+      if ((this.escapableGrabs = (this.escapableGrabs || 0) + 1) > 1) {
+        const opts = ['mash', 'jaw', 'still'].filter((m) => m !== this.lastStruggle);
+        mode = opts[Math.floor(Math.random() * opts.length)];
+      }
+      this.lastStruggle = mode;
+    }
+    const dur = !canEscape ? 1.2 : mode === 'jaw' ? JAW_TIME : mode === 'still' ? STILL_LIMIT : STRUGGLE_TIME;
+    this.struggle = { t: 0, p: 0, next: 'A', canEscape, onWin, onLose, dur, mode, hits: 0, cycle: -1, hitCycle: -1, held: 0, holding: false, fail: null };
   }
 
   // One plain sentence on the death screen: what gave you away and what to do differently.
@@ -841,7 +861,15 @@ export class Game {
       window: 'He got in through the window. When you hear a tap on the glass, look at it and hold the mouse.',
       thimble: `Nobody sang to Thimble. Turn round to check on him (he can't move while you watch), and wind the music box (${L('musicbox')}) before he reaches you.`,
     };
-    if (c.startsWith('struggle:')) return `${T[c.slice(9)] || ''} And you didn't break free: tap ${L('left')} and ${L('right')} in turn, fast.`.trim();
+    if (c.startsWith('struggle:')) {
+      const [, why, mode] = c.split(':');
+      const how = {
+        mash: `And you didn't break free: tap ${L('left')} and ${L('right')} in turn, fast.`,
+        jaw: `And you didn't shove his jaw off: press ${L('interact')} just as it opens widest (the key lights up), three times.`,
+        still: `And he felt you move: play dead. Hold your breath (${L('breath')}) at once and touch nothing else until he drops you.`,
+      }[mode || 'mash'];
+      return `${T[why] || ''} ${how}`.trim();
+    }
     return T[c] || '';
   }
 
@@ -902,8 +930,8 @@ export class Game {
   }
 
   // light his face red (he'd otherwise be a dark outline in your face). Source 'hush': he never hears it.
-  lightScare(k = 1) {
-    if (!this.scareFx?.onHush) return;
+  lightScare(k = 1, force = false) { // (force: the struggle lights him after the scare is over)
+    if (!force && !this.scareFx?.onHush) return;
     const p = this._headTmp || (this._headTmp = new THREE.Vector3());
     this.hush.m.head.getWorldPosition(p);
     this.sound({ x: p.x, z: p.z, y: p.y, radius: 2.6, strength: k, color: PULSE.HUSH, source: 'hush', euclid: true, speed: 30, hold: 0.5, tail: 0.6, visual: true });
@@ -970,28 +998,78 @@ export class Game {
   }
 
   updateStruggle(dt) {
-    const s = this.struggle;
+    const s = this.struggle, input = this.input, P = this.hush.m.pose, k = this.diff.struggle;
     s.t += dt;
     if (this.player.forcedLook) this.faceHush();
-    if (s.t > 0.55 && s.canEscape) {
-      this.ui.struggle(true, s.p, s.next);
-      if (this.input.actHit(s.next === 'A' ? 'left' : 'right')) {
-        s.p += STRUGGLE_TAP * this.diff.struggle;
-        s.next = s.next === 'A' ? 'D' : 'A';
-        this.player.shake = Math.max(this.player.shake, 0.95); // each tap is a violent yank
-        this.audio.play('hush_wet', { gain: 0.25, rate: 1.4 });
+    const live = s.t > STRUGGLE_START && s.canEscape;
+    if (s.mode === 'jaw' && s.canEscape) {
+      // his jaw gapes and snaps shut; shove it as it opens widest
+      const tt = Math.max(0, s.t - STRUGGLE_START);
+      const cyc = Math.floor(tt / JAW_PERIOD), ph = tt / JAW_PERIOD - cyc;
+      P.jaw = 0.12 + 0.88 * (0.5 - 0.5 * Math.cos(ph * Math.PI * 2));
+      if (live && cyc !== s.cycle) { // the wet breath before it opens, and his face lit so you see it
+        s.cycle = cyc;
+        this.audio.play('hush_wet', { gain: 0.4, rate: 0.85 });
+        this.lightScare(0.9, true);
       }
-      s.p = Math.max(0, s.p - dt * STRUGGLE_DRAIN);
+      const near = live && Math.abs(ph - 0.5) * JAW_PERIOD < JAW_WINDOW * k;
+      if (live) {
+        this.ui.struggle(true, s.hits / JAW_HITS, near ? 'go' : '', 'jaw', this.input.label('interact'));
+        if (input.actHit('interact')) {
+          if (near) {
+            if (s.hitCycle !== cyc) { // (a second press in the same opening is ignored)
+              s.hits++; s.hitCycle = cyc;
+              this.player.shake = Math.max(this.player.shake, 1.1);
+              this.audio.play('hush_wet', { gain: 0.35, rate: 1.6 });
+            }
+          } else {
+            s.hits = Math.max(0, s.hits - 1); // off the beat: he bites down harder
+            this.player.shake = Math.max(this.player.shake, 0.5);
+            this.audio.play('hush_wet', { gain: 0.3, rate: 0.6 });
+          }
+        }
+      }
+      s.p = s.hits / JAW_HITS;
+    } else if (s.mode === 'still' && s.canEscape) {
+      // he holds you up to his ear and listens: hold your breath and touch nothing
+      P.jaw = 0.08;
+      P.listen = 1;
+      const beat = Math.floor(s.t / 1.6);
+      if (beat !== s.cycle) { s.cycle = beat; this.lightScare(0.5, true); } // dimly, while he listens
+      if (live) {
+        const holding = input.act('breath');
+        if (holding && !s.holding) this.audio.play('breath_in', { gain: 0.35, rate: 1.2 });
+        s.holding = holding;
+        if (['left', 'right', 'forward', 'back', 'interact', 'knock'].some((a) => input.actHit(a))) s.fail = 'moved';
+        else if (holding) s.held += dt;
+        else if (s.held > 0 || s.t > STRUGGLE_START + STILL_GRACE) s.fail = 'breathed';
+        s.p = s.held / (STILL_TIME / k);
+        this.ui.struggle(true, s.p, holding ? 'hold' : 'go', 'still', this.input.label('breath'));
+        if (s.fail) { this.audio.play('breath_out', { gain: 0.7, rate: 1.0 }); s.t = s.dur + 1; }
+      }
+    } else {
+      if (live) {
+        this.ui.struggle(true, s.p, s.next, 'mash');
+        if (input.actHit(s.next === 'A' ? 'left' : 'right')) {
+          s.p += STRUGGLE_TAP * k;
+          s.next = s.next === 'A' ? 'D' : 'A';
+          this.player.shake = Math.max(this.player.shake, 0.95); // each tap is a violent yank
+          this.audio.play('hush_wet', { gain: 0.25, rate: 1.4 });
+        }
+        s.p = Math.max(0, s.p - dt * STRUGGLE_DRAIN);
+      }
+      P.jaw = 0.8 + Math.sin(this.time * 30) * 0.2;
     }
-    this.hush.m.pose.jaw = 0.8 + Math.sin(this.time * 30) * 0.2;
     if (s.canEscape && s.p >= 1) {
       this.struggle = null;
       this.ui.struggle(false);
+      if (s.mode === 'still') P.listen = 0;
       this.redFlash = 0.4;
       s.onWin();
     } else if (s.t > s.dur) {
       this.struggle = null;
       this.ui.struggle(false);
+      this.lastStruggleFail = s.mode;
       s.onLose();
     }
   }
