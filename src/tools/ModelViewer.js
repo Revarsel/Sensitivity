@@ -258,6 +258,7 @@ class ThimbleActor {
     this.rocker.position.x = -0.9 + ox;
     this.t += dt;
     fakeGame.time = this.t;
+    if (this.anim === 'scare') return; // (the jumpscare drives him: thimbleScare)
     th.a = this.agit;
     th.pulse = Math.max(0, (th.pulse || 0) - dt * 2.2);
     if ((this.beatT = (this.beatT ?? 1) - dt) <= 0) { this.beatT = 2.6 - 2.05 * Math.pow(this.agit, 1.1); th.pulse = 1; }
@@ -386,7 +387,7 @@ function lightFace(a, k = 1) {
   pulses.emit({ x: _head.x, y: _head.y, z: _head.z, radius: 2.6, strength: k, color: PULSE.HUSH, speed: 30, hold: 0.5, tail: 0.6, euclid: true });
 }
 function jumpscare() {
-  if (isDoll(view.tab)) { view.tab = 'blender'; applyTab(); }
+  if (isDoll(view.tab)) { thimbleScare(); return; }
   const a = view.tab === 'current' ? oldHush : (newHush || oldHush);
   if (scare) endScare();
   startAudio();
@@ -405,14 +406,97 @@ function jumpscare() {
 function endScare() {
   const S = scare;
   scare = null;
-  S.a.anim = S.anim; S.a.around = S.around; S.a.override = S.override;
+  if (S.kind === 'thimble') {
+    const th = S.a.th;
+    th.kill = null; th.doll.quaternion.identity(); pipeline.fx.uAgit.value = 0;
+    S.a.anim = S.anim;
+  } else { S.a.anim = S.anim; S.a.around = S.around; S.a.override = S.override; }
   const fx = pipeline.fx;
   fx.uRed.value = 0; fx.uWhite.value = 0; fx.uFade.value = 0; fx.uDistort.value = 0; fx.uCA.value = 0.0035;
   camera.fov = 50; camera.up.set(0, 1, 0); camera.updateProjectionMatrix();
   controls.enabled = true;
   applyTab();
 }
+// Thimble's kill, from your eyes (Holdout.thimbleKill / updateThimbleKill, Game.scareFX /
+// updateScareFX; numbers copied, keep in sync): you sit in the holdout chair looking away; your head is
+// yanked round to him (forcedLook speed 30, a sideways jolt), a red pulse lights him, and he leaps from
+// the floor onto your face (TH_LEAP s) with the strobe, cut frames and sounds of a grab; he clings and
+// claws (Thimble.updateKill: the game's own code) until the game would show the death screen (TH_KILL),
+// here a fade to black.
+const TH_LEAP = [0.16, 0.32], TH_KILL = 1.1, SEAT_EYE = 0.95; // (house.holdoutSeat.y: your eyes in the holdout chair)
+function thimbleScare() {
+  const a = view.tab === 'thimble' ? thimble : thimbleB, th = a.th;
+  if (scare) endScare();
+  startAudio();
+  // he is on all fours on the floor, off to your left; you face the door (to your right)
+  if (th.doll.parent !== scene) scene.attach(th.doll);
+  th.doll.position.set(a.ox - 0.7, 0, 0.2); th.doll.rotation.set(0, 0.9, 0); th.doll.scale.setScalar(1.45);
+  th.headYaw = 0; th.crawlPose();
+  scene.updateMatrixWorld(true);
+  const eye = new THREE.Vector3(a.ox + 0.5, SEAT_EYE, 1.9);
+  camera.position.copy(eye); camera.up.set(0, 1, 0);
+  camera.lookAt(eye.x + 1, eye.y - 0.05, eye.z - 0.4);
+  camera.fov = GAME_FOV; camera.updateProjectionMatrix();
+  scare = { kind: 'thimble', t: 0, i: 0, strobe: -1, black: 0, red: 0, white: 0, distort: 0, shake: 1.0, roll: (Math.random() < 0.5 ? -1 : 1) * 0.22, a, anim: a.anim, eye };
+  a.anim = 'scare';
+  controls.enabled = false;
+  th.startKill();
+  const p = th.worldPos;
+  sfx('scare_stab', { gain: 0.6, rate: 0.7 });
+  sfx('hush_wet', { gain: 0.5, rate: 1.6 });
+  pulses.emit({ x: p.x, y: 0.6, z: p.z, radius: 2.2, strength: 1, color: PULSE.HUSH, speed: 20, hold: 1.5, tail: 0.6, euclid: true });
+  renderPanel();
+}
+const _q = new THREE.Quaternion(), _m4 = new THREE.Matrix4();
+function updateThimbleScare(dt) {
+  const S = scare, th = S.a.th;
+  S.t += dt;
+  const t = S.t;
+  // yanked round to him until the leap starts; after that he comes to you
+  const sh = S.shake * 0.05, r = () => Math.random() * 2 - 1;
+  camera.position.set(S.eye.x + r() * sh, S.eye.y + r() * sh, S.eye.z + r() * sh * 0.5);
+  if (t < TH_LEAP[0]) {
+    const p = th.worldPos;
+    _m4.lookAt(camera.position, p, camera.up);
+    _q.setFromRotationMatrix(_m4);
+    camera.quaternion.slerp(_q, 1 - Math.exp(-30 * dt));
+  }
+  camera.rotateZ(S.roll * dt * 4 + r() * sh * 0.3 * dt * 30);
+  camera.updateMatrixWorld();
+  th.updateKill(dt, t, TH_LEAP);
+  // the grab's strobe (Game.scareFX) as he lands
+  if (S.strobe < 0 && t >= TH_LEAP[1] - 0.04) {
+    S.strobe = t; S.red = 1; S.distort = 0.3; S.shake = 2.0;
+    sfx('jumpscare', { gain: 1.0, reverb: 0.2 }); sfx('shriek', { gain: 0.85, reverb: 0.15, delay: 0.03 });
+    sfx('hush_wet', { gain: 0.8, delay: 0.05 }); sfx('scare_tail', { gain: 0.7, reverb: 0.3, delay: 0.12 });
+    sfx('drag', { gain: 0.5, rate: 2.2, reverb: 0 }); // porcelain fingers on your skin
+    sfx('heart_lub', { bus: 'self', gain: 1, rate: 0.45, delay: 1.05, reverb: 0 });
+    sfx('heart_dub', { bus: 'self', gain: 0.8, rate: 0.47, delay: 1.25, reverb: 0 });
+  }
+  if (S.strobe >= 0) {
+    const ts = t - S.strobe;
+    while (S.i < SCARE_STROBE.length && ts >= SCARE_STROBE[S.i]) {
+      const k = S.i++, fade = 1 - k / SCARE_STROBE.length;
+      if (k % 2 === 0) S.white = 0.1 + 0.9 * fade; else { S.red = 1; S.black = 1; }
+      S.distort = Math.max(S.distort, 0.3 * fade);
+      S.shake = Math.max(S.shake, 1.2 + fade);
+      S.roll += (Math.random() < 0.5 ? -1 : 1) * 0.1 * fade;
+      if (k > 0) sfx('scare_stab', { gain: 0.15 + 0.5 * fade, rate: 0.9 + Math.random() * 0.3, reverb: 0 });
+    }
+  }
+  S.black = Math.max(0, S.black - dt * 20);
+  S.red *= Math.exp(-dt * 2.2); S.white *= Math.exp(-dt * 14); S.distort *= Math.exp(-dt * 4);
+  S.shake *= Math.exp(-dt * 4); S.roll *= Math.exp(-dt * 5);
+  // the game cuts to the death screen at TH_KILL: fade to black there
+  const out = Math.min(1, Math.max(0, (t - TH_KILL) / 0.35));
+  const fx = pipeline.fx;
+  fx.uRed.value = S.red * 0.45; fx.uWhite.value = S.white; fx.uFade.value = Math.max(S.black, out);
+  fx.uDistort.value = S.distort; fx.uCA.value = 0.0028 + S.red * 0.01;
+  if (t > TH_KILL + 0.6) endScare();
+}
+
 function updateScare(dt) {
+  if (scare.kind === 'thimble') { updateThimbleScare(dt); return; }
   const S = scare, a = S.a;
   S.t += dt;
   const t = S.t;
@@ -542,7 +626,7 @@ function renderPanel() {
   const t = view.tab, isThimble = isDoll(t);
   const anims = isThimble ? THIMBLE_ANIMS : HUSH_ANIMS;
   const actor = isThimble ? (t === 'thimble' ? thimble : thimbleB) : (newHush || oldHush);
-  const curAnim = actor.anim;
+  const curAnim = isThimble && actor.anim === 'scare' && scare ? scare.anim : actor.anim; // (during Thimble's jumpscare: what he was doing)
   const name = { blender: 'hush (blender)', current: 'hush (current)', compare: 'hush (both)', thimbleB: 'thimble (blender)', thimble: 'thimble (current)', thimbles: 'thimble (both)' }[t];
   const copyBox = el('textarea', { class: 'export', readonly: '', style: 'display:none' });
   const copy = el('button', { onclick: async () => {
@@ -573,10 +657,10 @@ function renderPanel() {
       el('button', { class: view.light === 'game' ? 'on' : '', onclick: () => { view.light = 'game'; renderPanel(); } }, 'Game look'),
       el('button', { class: view.light === 'lit' ? 'on' : '', onclick: () => { view.light = 'lit'; renderPanel(); } }, 'Lit'),
       el('button', { onclick: clap }, 'Make a sound'),
-      el('button', { class: scare ? 'on' : '', onclick: jumpscare }, 'Jumpscare (your view)'),
+      el('button', { class: scare ? 'on' : '', onclick: jumpscare }, isThimble ? 'Thimble’s jumpscare (your view)' : 'Jumpscare (your view)'),
       el('label', {}, Object.assign(el('input', { type: 'checkbox' }), { checked: view.autoSounds, onchange: (e) => { view.autoSounds = e.target.checked; } }), 'Sounds on their own'),
       view.light === 'lit' ? slider('Light', 0.1, 1, 0.05, view.ambient, (v) => { view.ambient = v; }) : null),
-    el('p', { class: 'muted' }, 'Drag to orbit, scroll to zoom, right-drag to pan. Game look is dark and lit only by sound: his footsteps (red), your sound every few seconds (white), the nightlight (amber). Jumpscare plays his grab as you would see it in the game (with sound), then hands the camera back.'),
+    el('p', { class: 'muted' }, 'Drag to orbit, scroll to zoom, right-drag to pan. Game look is dark and lit only by sound: his footsteps (red), your sound every few seconds (white), the nightlight (amber). Jumpscare plays the kill as you would see it in the game (with sound): Mr. Hush’s grab on his tabs, Thimble leaping onto your face on Thimble’s; then hands the camera back.'),
     el('h2', {}, 'Animation'),
     el('div', { class: 'anims' }, Object.entries(anims).map(([k, a]) => el('button', { class: k === curAnim ? 'on' : '', onclick: () => { window.__viewer.anim(k); } }, a.label))),
     el('div', { class: 'ctl' },
