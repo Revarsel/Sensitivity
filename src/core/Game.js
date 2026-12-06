@@ -17,6 +17,7 @@ import { Chapter1 } from '../game/Chapter1.js';
 import { Holdout } from '../game/Holdout.js';
 import { TAPES, LORE_ORDER, OBJECTIVES, CHECKPOINTS } from '../game/Lore.js';
 import { loadSettings, saveSettings, loadSave, writeSave, QUALITY, VOLUME_SCALE, DEFAULTS, DIFFICULTY } from './Settings.js';
+import { speak, playRecording, loadRecording } from '../audio/TapeVoice.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // seconds after breaking free during which a second grab is fatal (he is stunned for the first 2)
@@ -681,7 +682,9 @@ export class Game {
     if (!t) return;
     this.stopTape();
     if (opts.collect !== false && this.collectLore(id)) this.evidenceNotice();
-    this.tape = { id, info: t, line: -1, t: 0, next: t.tv ? 0.4 : 1.6, onEnd };
+    this.tape = { id, info: t, line: -1, t: 0, next: t.tv ? 0.4 : 1.6, onEnd, recs: [] };
+    // recorded voice-over for any of its lines (public/voices/<id>/<NN>.mp3): fetched now, used if ready
+    if (this.audio.ready) t.lines.forEach((l, i) => { if (l[0]) loadRecording(this.audio.ctx, id, i).then((b) => { if (this.tape && this.tape.id === id) this.tape.recs[i] = b; }); });
     if (!t.tv) {
       this.audio.play('tape_click', { gain: 0.7, bus: 'ui' });
       this.tapeHiss = this.audio.loop('tape_hiss', { gain: 0.16, bus: 'ui', fadeIn: 0.4 });
@@ -694,6 +697,8 @@ export class Game {
   }
   stopTape() {
     if (!this.tape) return;
+    if (this.tapeVoiceH) { this.tapeVoiceH.stop(); this.tapeVoiceH = null; }
+    if (this.tape.tvOut) { const o = this.tape.tvOut; setTimeout(() => { try { o.disconnect(); } catch (e) { /* gone */ } }, 600); }
     this.tape = null;
     if (this.tapeHiss) { this.tapeHiss.stop(0.2); this.tapeHiss = null; }
     if (this.tapeJingle) { this.tapeJingle.stop(0.3); this.tapeJingle = null; }
@@ -701,6 +706,27 @@ export class Game {
     this.ui.subs(null);
     this.ui.tapeFloat(false);
   }
+  // The voice under a tape line (TapeVoice.js): its recording if there is one (the line then lasts at
+  // least as long), else the wordless voice texture, filling the subtitle's time. A TV tape speaks from
+  // the TV. Returns how long the line stays up.
+  voiceLine(tp, who, line, dur) {
+    if (this.tapeVoiceH) { this.tapeVoiceH.stop(); this.tapeVoiceH = null; }
+    if (!this.audio.ready || !who || this.settings.tapeVoices === false) return dur;
+    const ctx = this.audio.ctx;
+    let out = this.audio.bus.voice;
+    if (tp.info.tv) {
+      if (!tp.tvOut) { tp.tvOut = this.audio._panner(this.house.tvScreen, 1.5, 1.1); tp.tvOut.connect(this.audio.bus.sfx); }
+      out = tp.tvOut;
+    }
+    const rec = tp.recs[tp.line];
+    if (rec) {
+      this.tapeVoiceH = playRecording(ctx, out, rec, ctx.currentTime + 0.02, 0.9, who === 'Announcer');
+      return Math.max(dur, rec.duration + 0.35);
+    }
+    this.tapeVoiceH = speak(ctx, out, who, line, dur);
+    return dur;
+  }
+
   updateTape(dt) {
     const tp = this.tape;
     if (!tp) return;
@@ -717,7 +743,7 @@ export class Game {
       }
       const [who, line, dur] = tp.info.lines[tp.line];
       this.ui.subs(who, line);
-      tp.next = tp.t + dur;
+      tp.next = tp.t + this.voiceLine(tp, who, line, dur);
     }
   }
   subtitle(who, line, dur = 3, small = false) {

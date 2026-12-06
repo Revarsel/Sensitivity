@@ -8,6 +8,8 @@ import '../styles/main.css';
 import './soundtest.css';
 import { AudioEngine, HushVoice } from '../audio/Audio.js';
 import { VOLUME_SCALE } from '../core/Settings.js';
+import { speak, loadRecording, playRecording } from '../audio/TapeVoice.js';
+import { TAPES } from '../game/Lore.js';
 
 // ---------------------------------------------------------------- catalogue
 const GROUPS = [
@@ -414,6 +416,26 @@ function scenes() {
   out.push(scene('doors', 'Mr. Hush and doors', 'How a door sounds when he opens it: casually, or while hunting you (faster, with a knock off the stop).',
     cue('He opens a door', () => { raw('door_latch', { pos: hd, gain: 0.7 }); raw('door_creak_slow', { pos: hd, gain: 0.7 }); }),
     cue('He opens it, hunting', () => { raw('door_latch', { pos: hd, gain: 0.7 }); raw('door_creak_fast', { pos: hd, gain: 0.9 }); raw('knock', { pos: hd, gain: 0.55, rate: 0.6, delay: 0.3 }); })));
+
+  // ---- the tapes' voices (TapeVoice.js): each tape's lines at their subtitle times, with the line shown
+  let tapeStop = [];
+  const playTapeVoices = async (id) => {
+    tapeStop.forEach((f) => f()); tapeStop = [];
+    const t = TAPES[id], ctx = audio.ctx, now = ctx.currentTime + 0.1;
+    const shown = document.querySelector('#tape-line');
+    let at = 0;
+    for (const [i, [who, line, dur]] of t.lines.entries()) {
+      const rec = who ? await loadRecording(ctx, id, i) : null;
+      const when = now + at, h = !who ? null : rec ? playRecording(ctx, audio.bus.voice, rec, when, 0.9, who === 'Announcer') : speak(ctx, audio.bus.voice, who, line, dur, when);
+      const tid = setTimeout(() => { if (shown) shown.textContent = (who ? who + ': ' : '') + line; }, at * 1000 + 100);
+      tapeStop.push(() => { clearTimeout(tid); if (h) h.stop(); });
+      at += rec ? Math.max(dur, rec.duration + 0.35) : dur;
+    }
+  };
+  out.push(scene('tapevoices', 'Tape voices', 'The wordless voice under each tape’s subtitles (or the recording, where public/voices has one; see docs/VOICES.md).',
+    ...Object.keys(TAPES).map((id) => cue(TAPES[id].title, () => playTapeVoices(id))),
+    cue('Stop', () => { tapeStop.forEach((f) => f()); tapeStop = []; }),
+    el('p', { id: 'tape-line', class: 'muted' }, '')));
   return out;
 }
 
