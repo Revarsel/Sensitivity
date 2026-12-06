@@ -5,6 +5,7 @@ import * as P from './props.js';
 import { SoundField } from '../render/SoundField.js';
 import { dustMaterial } from '../render/RevealMaterial.js';
 import LAYOUT from './layout.json';
+import { loadHouseShell } from './HouseGltf.js';
 
 // The layout (rooms, walls and their openings, skins, windows, doors, porch) is data in layout.json,
 // shared with the Blender build (tools/blender/house.py). The structure built from it (floors, ceilings,
@@ -208,9 +209,25 @@ export class House {
     this.exterior();
 
     this.shellMeshes = this.sb.build(this.root);
+    this.shell = 'code';
     this.meshes = [...this.shellMeshes, ...b.build(this.root)]; // (raycast targets)
     this.colliders = b.colliders;
     this.addDust();
+  }
+
+  // Swap the code-built shell for the Blender one (house.glb) once it loads; on failure keep the code
+  // shell. Colliders, nav and the sound grid come from the layout either way, so nothing else changes.
+  async useBlenderShell(url) {
+    try {
+      const { root, meshes } = await loadHouseShell(this.M, url);
+      for (const m of this.shellMeshes) { this.root.remove(m); m.geometry.dispose(); }
+      this.root.add(root);
+      this.meshes = [...meshes, ...this.meshes.filter((m) => !this.shellMeshes.includes(m))];
+      this.shellMeshes = meshes;
+      this.shell = 'blender';
+    } catch (e) {
+      console.warn('house.glb failed to load; keeping the code-built shell', e);
+    }
   }
 
   // thin interior skins so walls shared by different rooms get the right paper

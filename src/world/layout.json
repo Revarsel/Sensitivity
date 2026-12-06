@@ -38,7 +38,7 @@
     {"axis": "z", "at": 10, "from": 7, "to": 14, "a": "wallpaperHall", "b": "wallpaperKitchen", "openings": [{"kind": "arch", "a": 9.25, "b": 11.25, "top": 2.3}]}
   ],
   "skins": [
-    {"axis": "x", "at": 0, "from": 6.5, "to": 10, "mat": "wallTile", "side": 1, "holes": []},
+    {"axis": "x", "at": 0, "from": 6.5, "to": 10, "mat": "wallTile", "side": 1, "holes": [[8.75, 9.5, 1.4, 2.05]]},
     {"axis": "x", "at": 0, "from": 10, "to": 17, "mat": "wallpaperJune", "side": 1, "holes": [[13.0, 14.5, 0.9, 2.1]]},
     {"axis": "x", "at": 14, "from": 6.5, "to": 10, "mat": "wallpaperHall", "side": -1, "holes": [[7.75, 8.75, 0, 2.12]]},
     {"axis": "x", "at": 14, "from": 10, "to": 17, "mat": "wallpaperKitchen", "side": -1, "holes": [[12.5, 13.75, 1.1, 2.1]]},
@@ -71,6 +71,6 @@
     {"what": "porch post", "mat": "paintedWood", "box": [6.64, 0, 15.6, 6.76, 2.6, 15.72]},
     {"what": "porch post", "mat": "paintedWood", "box": [9.84, 0, 15.6, 9.96, 2.6, 15.72]},
     {"what": "porch roof", "mat": "paintedWood", "box": [6.5, 2.55, 14.08, 10.1, 2.68, 15.9]},
-    {"what": "step", "mat": "floorWood", "box": [7.4, -0.12, 15.8, 9.2, -0.06, 16.3]}
+    {"what": "step", "mat": "floorWood", "box": [7.4, -0.06, 15.8, 9.2, -0.03, 16.3]}
   ]
 }
