@@ -647,15 +647,28 @@ cavity = solid_union([
     cutter('Cavity', lambda c: c.ball('gum', Matrix.Translation(G(*rel(0, -0.1, 0.32))), 1, (0.06, 0.045, 0.05), 16)),
     cutter('Throat', lambda c: c.ball('gum', Matrix.Translation(G(*rel(0, -0.14, 0.22))), 1, (0.1, 0.09, 0.055), 18)),
 ])
+# the ear's tear: a ragged rip along the top and front of the strip it hangs by, where it came away
+# from the skull; stuffing bursts out of it (fused in after the cut)
+EAR_UP = Vector((-EAR_DIR.y, EAR_DIR.x, 0))  # across the strip, away from the cheek
+rip = []
+for k in range(6):
+    t = 0.0 + k * 0.024 + random.uniform(-0.006, 0.006)
+    q = EAR_ROOT + EAR_DIR * t
+    side = (EAR_UP * math.cos(0.5 * (k % 3 - 1)) + Vector((0, 0, math.sin(0.5 * (k % 3 - 1))))).normalized()
+    p, n = surf('head', tuple(q + side * 0.4), tuple(-side))
+    rip.append((p, n, random.uniform(0.018, 0.026)))
+ear_tear = solid_union([cutter('EarTear%d' % k, lambda c, p=p, r=r: c.ball('stuffing', Matrix.Translation(p), r, seg=10, bumpy=0.25))
+                        for k, (p, n, r) in enumerate(rip)])
+CUTS = (tear_cut, slot, cavity, ear_tear)
 if os.environ.get('HUSH_DEBUG'):
-    for cut in (tear_cut, slot, cavity):
+    for cut in CUTS:
         bmd = bmesh.new()
         bmd.from_mesh(cut.data)
         vs = [ungame(v.co) for v in bmd.verts]
         print('CUTTER', cut.name, 'verts', len(vs), 'pieces', len(islands_of(bmd)), 'nonmanifold', sum(1 for e in bmd.edges if not e.is_manifold),
               'box', tuple(round(min(v[i] for v in vs), 3) for i in range(3)), tuple(round(max(v[i] for v in vs), 3) for i in range(3)))
         bmd.free()
-for cut in (tear_cut, slot, cavity):
+for cut in CUTS:
     scene.collection.objects.unlink(cut)
     boolean(hush, 'DIFFERENCE', operand=cut)
 # upper teeth hanging from the roof of the slot, round the front of the mouth. Closed, their tips
@@ -667,6 +680,9 @@ for k in range(9):
     a = (k / 8 - 0.5) * 2.4
     q = rel(math.sin(a) * 0.085, -0.1 + 0.012 + 0.01 - 0.015, 0.33 + math.cos(a) * 0.062)  # roots 1 cm into the roof
     T.cyl('teeth', Matrix.Translation(G(*q)) @ Matrix.Rotation(math.pi, 4, 'X'), 0.01, 0.0, 0.03, 6)
+# stuffing in the ear's tear: sunk into the bottom of the rip, bulging out of it
+for p, n, r in rip[1:5]:
+    T.ball('stuffing', Matrix.Translation(p - n * r * 0.35), r * 0.85, seg=8, bumpy=0.2)
 boolean(hush, 'UNION', coll=TEETH)
 
 # the jaw itself: the head's skin inside the jaw region, a gum hollow on top, lower teeth standing in
