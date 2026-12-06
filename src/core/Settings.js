@@ -23,7 +23,6 @@ export const DEFAULTS = {
   autoRes: true,
   showFps: true,
   difficulty: 'normal', // 'story' | 'normal' | 'hard' (see DIFFICULTY)
-  tapeVoices: true,      // the wordless voice under the tapes' subtitles (recordings in public/voices replace it)
   reduceLoud: false,     // softer jumpscares and stings (a limiter on the sudden loud sounds)
   rev: 2, // settings migrations: bump and handle in loadSettings
   keybinds: defaultBinds(),

@@ -141,9 +141,9 @@ Other visual pieces:
 ---
 
 
-### Tape voices
-- Each tape line has a wordless voice under its subtitle, made as it plays (`src/audio/TapeVoice.js`): one syllable per vowel group in the text, a buzz through three formant filters that glide between the vowels the text actually has, a click or a hiss at consonants, pauses at punctuation, pitch falling through the phrase (rising on a question, and sung lines following a lullaby melody), all through a cassette sound (a narrow band, soft saturation, wow and flutter). Each speaker has their own pitch, voice size and pace (June high and quick, Dr. Halloway low and slow, the announcer through a PA echo, the children as three voices). It fills about 88% of the subtitle's time.
-- **Recorded voice-over** drops in with no code change: a file at `public/voices/<tape>/<NN>.mp3` (or .ogg, .wav, .m4a) replaces that line's made-up voice, goes through the same cassette sound, and the subtitle waits for it to finish. `docs/VOICES.md` lists every line and its file name (regenerate it with `node tools/voice_script.mjs`). The sound test page plays every tape's voices.
+### Tape voice-over
+- Tapes are subtitles over cassette hiss. Recorded voice-over drops in with no code change: a file at `public/voices/<tape>/<NN>.mp3` (or .ogg, .wav, .m4a) plays under that line through a cassette sound (a narrow band, soft saturation; the announcer through a PA echo, the TV ad from the TV), and the subtitle waits for it to finish. `docs/VOICES.md` lists every line and its file name (regenerate it with `node tools/voice_script.mjs`). (A made-up wordless voice was tried and removed: it didn't fit.)
+
 ## 8. Mr. Hush's behaviour
 
 | State | What he does |
@@ -251,7 +251,6 @@ In a full-night bot test, a player pressing 2.2 keys a second and winding the mu
   - four volume sliders;
   - subtitles and their size;
   - text size: Small, Normal or Large (the whole interface also grows with the window: its height over 900 px, up to 2.4 times, so a 4K screen reads like 1080p);
-  - tape voices on or off;
   - reduce flashing;
   - reduce sudden loud sounds (jumpscares and stings play quieter and duller, and a limiter catches peaks);
   - difficulty: Story, Normal or Hard (his hearing, how easily he wakes, breath, the re-catch window, the struggle, and the holdout's window time, door push and Thimble's restlessness).

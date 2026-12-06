@@ -369,7 +369,6 @@ export class UI {
         ${slider('sfx', 'Effects', 0, 1, 0.01, pct)}
         ${slider('amb', 'Ambience', 0, 1, 0.01, pct)}
         ${slider('music', 'Music', 0, 1, 0.01, pct)}
-        ${choice('tapeVoices', 'Tape voices', [[true, 'On'], [false, 'Off']], 'A voice under the tapes’ subtitles')}
       </section>
       <section>
         <span class="label">Display</span>

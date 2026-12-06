@@ -1,9 +1,8 @@
 # Tape voice-over
 
-Every tape plays a wordless voice under its subtitles, made as it plays (`src/audio/TapeVoice.js`). To use real
-recordings instead, put audio files in `public/voices/`, one per line, named by the tape and the line's number below
-(for example `public/voices/tape_june/02.mp3`). That's all: no code to change. A recorded line replaces the made-up
-voice for that line only, so you can record a few lines at a time.
+Tapes are subtitles over cassette hiss. To add voice-over, put audio files in `public/voices/`, one per line,
+named by the tape and the line's number below (for example `public/voices/tape_june/02.mp3`). That's all: no code to
+change (`src/audio/VoiceOver.js` finds them). Lines without a file stay silent, so you can record a few at a time.
 
 - Formats: `.mp3`, `.ogg`, `.wav` or `.m4a` (mp3 or ogg keep the download small).
 - Record it clean: the game puts it through the same cassette colouring (and the announcer's PA echo), and the TV

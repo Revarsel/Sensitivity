@@ -114,8 +114,8 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
 ## 5. Audio
 
 29. **The mix hasn't been checked by human ears.** (Tool ready: `sounds.html`, a sound test page with notes you can copy out.) Everything is procedural and positioned with HRTF (good for headphones), but the relative loudness of footsteps, the humming, jumpscares and ambience needs a listening pass. Watch especially for very loud spikes. (M)
-30. **[Done] Tapes have no voices.** Subtitles over hiss work, but a filtered, wordless "voice texture" (formant-shaped noise following the subtitle rhythm) would sell them without recording anyone. Real voice acting would be better still (already on the "later" list). (M)
-   *Done:* a wordless voice texture per speaker under the subtitles (TapeVoice.js); recorded lines drop in at public/voices (docs/VOICES.md).
+30. **Tapes have no voices.** Subtitles over hiss work, but a filtered, wordless "voice texture" (formant-shaped noise following the subtitle rhythm) would sell them without recording anyone. Real voice acting would be better still (already on the "later" list). (M)
+   *Status:* a synthesised wordless voice was tried and removed (it didn't fit the tone). Recorded lines now drop in at public/voices (docs/VOICES.md); waiting on recordings.
 31. **Evidence and story stingers.** A soft chime when an item lights up, a distinct sting when you collect a tape, a low swell when an objective changes. These help clarity too (#8). (S)
 32. **[Done] Hiding needs its own soundscape:** muffled world, louder heartbeat and breath (see #13). (S)
 33. **[Done] "Reduce sudden loud sounds" option.** A compressor or limiter on the jumpscare and death sting for players who need it, next to *Reduce flashing*. (S)

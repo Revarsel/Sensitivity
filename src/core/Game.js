@@ -17,7 +17,7 @@ import { Chapter1 } from '../game/Chapter1.js';
 import { Holdout } from '../game/Holdout.js';
 import { TAPES, LORE_ORDER, OBJECTIVES, CHECKPOINTS } from '../game/Lore.js';
 import { loadSettings, saveSettings, loadSave, writeSave, QUALITY, VOLUME_SCALE, DEFAULTS, DIFFICULTY } from './Settings.js';
-import { speak, playRecording, loadRecording } from '../audio/TapeVoice.js';
+import { playRecording, loadRecording } from '../audio/VoiceOver.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // seconds after breaking free during which a second grab is fatal (he is stunned for the first 2)
@@ -706,25 +706,20 @@ export class Game {
     this.ui.subs(null);
     this.ui.tapeFloat(false);
   }
-  // The voice under a tape line (TapeVoice.js): its recording if there is one (the line then lasts at
-  // least as long), else the wordless voice texture, filling the subtitle's time. A TV tape speaks from
-  // the TV. Returns how long the line stays up.
+  // A tape line's recorded voice-over (VoiceOver.js), if there is one: the line then lasts at least as
+  // long. A TV tape speaks from the TV. Returns how long the line stays up.
   voiceLine(tp, who, line, dur) {
     if (this.tapeVoiceH) { this.tapeVoiceH.stop(); this.tapeVoiceH = null; }
-    if (!this.audio.ready || !who || this.settings.tapeVoices === false) return dur;
+    const rec = tp.recs[tp.line];
+    if (!this.audio.ready || !who || !rec) return dur;
     const ctx = this.audio.ctx;
     let out = this.audio.bus.voice;
     if (tp.info.tv) {
       if (!tp.tvOut) { tp.tvOut = this.audio._panner(this.house.tvScreen, 1.5, 1.1); tp.tvOut.connect(this.audio.bus.sfx); }
       out = tp.tvOut;
     }
-    const rec = tp.recs[tp.line];
-    if (rec) {
-      this.tapeVoiceH = playRecording(ctx, out, rec, ctx.currentTime + 0.02, 0.9, who === 'Announcer');
-      return Math.max(dur, rec.duration + 0.35);
-    }
-    this.tapeVoiceH = speak(ctx, out, who, line, dur);
-    return dur;
+    this.tapeVoiceH = playRecording(ctx, out, rec, ctx.currentTime + 0.02, 0.9, who === 'Announcer');
+    return Math.max(dur, rec.duration + 0.35);
   }
 
   updateTape(dt) {
