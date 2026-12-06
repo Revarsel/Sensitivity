@@ -26,13 +26,15 @@ export const SPOT = {
   closet: { open: [0.3, 0.95], ang: 1.4, back: 0.3, side: 0.34, lean: [0.9, 1.4], fwd: 0.0, kneel: 0.1, stoop: 0.15, bow: 0.15, tilt: 0.45 },
   bed: { down: 0.9, back: 0.3, kneel: 0.38, stoop: 0.75, bow: 0.45, roll: 0.9, nod: 0.0, sweep: 0.38, pawOut: 0.12 },
 };
-// asleep in his armchair (pose.sit, less as pose.stir rises): "robotic", stiff and still. One forearm
-// along an armrest, the paw flat on it near the front (ARM: the house's stretched armchair, props.js
-// armchair scaled 1.6 x 1.45, relative to where he sits); the other paw on his lap (on his thigh, LAP).
+// asleep in his armchair (pose.sit, less as pose.stir rises): "robotic", stiff and still. Both forearms
+// along the armrests (ARM: the house's stretched armchair, props.js armchair scaled 1.6 x 1.45,
+// relative to where he sits), a little uneven: limp, pads up (the backs of the paws on the fabric: pads
+// down would twist the wrist half a turn), his right paw lying on its armrest near the front, his left
+// hanging over the front edge of its armrest (DRAPE: the back of the paw on the rounded corner).
 // The breathing and idle sway of animateHush are held at a fixed slumped pose (POSE), the head lolled;
 // every TICK s one joint snaps (in about 0.05 s) by up to TICK_AMP rad and holds, or snaps back.
 export const SLEEP = {
-  ARM: { x: 0.632, y: 0.71, z: 0.14 }, LAP: { x: 0.24, z: 0.12 },
+  ARM: { x: 0.632, y: 0.71, z: 0.1 }, DRAPE: { y: 0.692, z: 0.312, n: [0, 0.707, 0.707] },
   POSE: { torsoX: -0.14, torsoY: 0.04, torsoZ: 0.1, neckX: 0.55, headX: 0.12, headY: 0.22, headZ: 0.62, jaw: 0.07 },
   TICK: [2.2, 5.5], TICK_AMP: 0.14,
 };
@@ -106,7 +108,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
     gltf.scene.updateWorldMatrix(true, true);
     const sceneInv = gltf.scene.matrixWorld.clone().invert();
     rest.setFromMatrixPosition(paw.matrixWorld).applyMatrix4(sceneInv);
-    let reach = 0.08, along = 0;
+    let reach = 0.08, along = 0, backReach = 0.05, backAlong = 0;
     const v = new THREE.Vector3();
     for (const sm of skinMeshes) {
       const bi = sm.skeleton.bones.indexOf(paw), pos = sm.geometry.attributes.position, si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight;
@@ -118,6 +120,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
         v.fromBufferAttribute(pos, k).applyMatrix4(sm.matrixWorld).applyMatrix4(sceneInv).sub(rest);
         const dp = v.dot(palm);
         if (dp > reach) { reach = dp; along = v.dot(finger); }
+        if (-dp > backReach) { backReach = -dp; backAlong = v.dot(finger); }
       }
     }
     // the skin the paw moves at all (for the exact contact while planted, below)
@@ -131,23 +134,9 @@ export async function loadHushModel(url = 'models/hush.glb') {
         if (w > 0.15) verts.push(sm, k);
       }
     }
-    return { finger, palm, reach, along, verts };
+    return { finger, palm, reach, along, backReach, backAlong, verts };
   });
   const skeletons = [...new Set(skinMeshes.map((sm) => sm.skeleton))];
-  // each thigh's skin (the leg bone's), to rest a paw on his lap
-  const thighVerts = [0, 1].map((i) => {
-    const lb = gltf.scene.getObjectByName('leg' + i), out = [];
-    for (const sm of skinMeshes) {
-      const bi = sm.skeleton.bones.indexOf(lb), si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight;
-      if (bi < 0) continue;
-      for (let k = 0; k < si.count; k++) {
-        let w = 0;
-        for (let j = 0; j < 4; j++) if (si.getComponent(k, j) === bi) w += sw.getComponent(k, j);
-        if (w > 0.6) out.push(sm, k);
-      }
-    }
-    return out;
-  });
   // each foot's skin (moved by the knee bone, below the shin), to keep the posed foot out of the floor
   const footVerts = [0, 1].map((i) => {
     const kb = gltf.scene.getObjectByName('knee' + i), out = [];
@@ -178,33 +167,45 @@ export async function loadHushModel(url = 'models/hush.glb') {
   // along `fingers` (world); blended in by w (0..1). Returns the weight actually used.
   const planted = [0, 0]; // this frame's plant weight per arm
   const _g2 = new THREE.Vector3();
-  const plantPaw = (i, at, n, fingers, w, elbowOut = 0.7, elbowBack = 0) => {
+  // The paw is turned from how the forearm lies by the least rotation that puts its palm on the
+  // surface, then twisted toward `fingers` by at most maxTwist: a wrist twisted further collapses (the
+  // skin round it blends the forearm and the paw), so the needles only lean the wanted way.
+  const _c = new THREE.Vector3(), _fNow = new THREE.Vector3(), _qA = new THREE.Quaternion(), _qT = new THREE.Quaternion();
+  const plantPaw = (i, at, n, fingers, w, elbowOut = 0.7, elbowBack = 0, maxTwist = 0.5, back = false) => {
     const A = arms[i], F = pawFrame[i], chain = [A.shoulder, A.elbow, A.paw];
     chain.forEach((b, k) => _q0[k].copy(b.quaternion));
     root.updateWorldMatrix(true, true);
     _side.set(i === 0 ? -1 : 1, 0, 0).applyQuaternion(root.getWorldQuaternion(_wq));
+    // (back: the back of the paw on the surface, pads up)
     _p.copy(n).negate();
-    _f.copy(fingers).addScaledVector(_p, -fingers.dot(_p)).normalize();
-    _mA.makeBasis(_f, _p, _x.crossVectors(_f, _p));
-    _mB.makeBasis(F.finger, F.palm, _t.crossVectors(F.finger, F.palm));
-    const pawWorldQ = new THREE.Quaternion().setFromRotationMatrix(_mA.multiply(_mB.transpose()));
-    // the wrist: back off the surface by the paw's reach on the palm side, and down by where that is
-    const wrist = _t.copy(at).addScaledVector(n, F.reach).addScaledVector(_f, -F.along);
+    const R = back ? F.backReach : F.reach, AL = back ? F.backAlong : F.along;
+    _f.copy(fingers).addScaledVector(_p, -fingers.dot(_p)).normalize(); // wanted needle direction, on the surface
+    // the wrist: back off the surface by the paw's reach on that side, and down by where that is
+    let corr = 0;
+    _fNow.copy(_f);
+    const wrist = _t.copy(at).addScaledVector(n, R).addScaledVector(_fNow, -AL);
     // out of reach (a door swinging away from it), the paw lets go and the arm drops back
     const sh = A.shoulder.getWorldPosition(pole), len = A.elbow.position.length() + A.paw.position.length();
     w *= THREE.MathUtils.smoothstep(len * 1.06 - sh.distanceTo(wrist), 0, len * 0.1);
     m.lastPlant = { stretch: sh.distanceTo(wrist) / len, w }; // (for checks: 1 = arm straight)
     if (w <= 0) return 0;
-    pole.addScaledVector(_side, elbowOut).add(new THREE.Vector3(0, -0.5, 0)); // the elbow out and down
-    if (elbowBack) pole.addScaledVector(_g2.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_wq)), -elbowBack);
-    // solve, then measure the posed skin against the surface (the skin round the wrist bends with both
-    // bones, so the rest-pose measure is only a first guess) and correct the wrist: flat on, not in
-    for (let it = 0; it < 3; it++) {
-      solveTwoBone(A.shoulder, A.elbow, A.paw, wrist, pole);
+    const poleAt = pole.clone().addScaledVector(_side, elbowOut).add(new THREE.Vector3(0, -0.5, 0)); // the elbow out and down
+    if (elbowBack) poleAt.addScaledVector(_g2.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_wq)), -elbowBack);
+    // solve, turn the paw, then measure the posed skin against the surface (the skin round the wrist
+    // bends with both bones, so the rest-pose measure is only a first guess) and correct: flat on, not in
+    for (let it = 0; it < 4; it++) {
+      wrist.copy(at).addScaledVector(n, R + corr).addScaledVector(_fNow, -AL);
+      solveTwoBone(A.shoulder, A.elbow, A.paw, wrist, poleAt);
       A.paw.parent.getWorldQuaternion(_pq);
-      A.paw.quaternion.copy(_pq.invert().multiply(pawWorldQ));
+      _x.copy(F.palm).multiplyScalar(back ? -1 : 1).applyQuaternion(_pq);
+      _qA.setFromUnitVectors(_x, _p).multiply(_pq); // that side onto the surface by the least turn
+      _x.copy(F.finger).applyQuaternion(_qA);
+      const ang = THREE.MathUtils.clamp(Math.atan2(_c.crossVectors(_x, _f).dot(_p), _x.dot(_f)), -maxTwist, maxTwist);
+      _qT.setFromAxisAngle(_p, ang).multiply(_qA);
+      _fNow.copy(F.finger).applyQuaternion(_qT);
+      A.paw.quaternion.copy(_pq.invert().multiply(_qT));
       A.paw.updateWorldMatrix(false, true);
-      if (it === 2) break;
+      if (it === 3) break;
       for (const sk of skeletons) sk.update();
       let near = Infinity;
       for (let k = 0; k < F.verts.length; k += 2) {
@@ -212,8 +213,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
         sm.getVertexPosition(F.verts[k + 1], _x).applyMatrix4(sm.matrixWorld);
         near = Math.min(near, _x.sub(at).dot(n));
       }
-      if (Math.abs(near) < 0.002) break;
-      wrist.addScaledVector(n, -near);
+      corr -= near;
     }
     if (w < 1) chain.forEach((b, k) => b.quaternion.copy(_q0[k].slerp(b.quaternion.clone(), w)));
     A.paw.updateWorldMatrix(false, true);
@@ -327,7 +327,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
   // ---- asleep (see SLEEP)
   const sleepTick = { t: 1.5, cur: {}, target: {} };
   const TICK_JOINTS = ['headX', 'headY', 'headZ', 'neckX', 'jaw', 'paw0', 'paw1', 'paw0', 'paw1'];
-  const _lap = new THREE.Vector3(), _fw = new THREE.Vector3();
+  const _lap = new THREE.Vector3(), _fw = new THREE.Vector3(), _n2 = new THREE.Vector3();
   const sleepPose = (sw, dt) => {
     const P = SLEEP.POSE, T = sleepTick;
     // a tick: one joint snaps to a new small angle and holds, or snaps back to where it was
@@ -353,25 +353,14 @@ export async function loadHushModel(url = 'models/hush.glb') {
     jaw.rotation.x = L(jaw.rotation.x, P.jaw, sw) + tk('jaw');
     root.updateWorldMatrix(true, true);
     _fw.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_wq));
-    // which arm goes on the armrest: his right (the -x side) rests on the armrest, the left on his lap
-    const iArm = 0, iLap = 1;
-    // the armrest: forearm along it (elbow back), the paw flat near its front
+    // his right (the -x side): flat on the armrest near its front, the forearm along it, elbow back
     root.localToWorld(_a.set(-SLEEP.ARM.x, SLEEP.ARM.y, SLEEP.ARM.z));
-    plantPaw(iArm, _a, _up, _fw, sw, 0.15, 0.7);
-    // the lap: the top of the thigh under the paw, measured on the posed skin
-    for (const sk of skeletons) sk.update();
-    root.localToWorld(_lap.set(SLEEP.LAP.x, 0, SLEEP.LAP.z));
-    let top = -Infinity;
-    const TV = thighVerts[1];
-    for (let k = 0; k < TV.length; k += 2) {
-      TV[k].getVertexPosition(TV[k + 1], _x).applyMatrix4(TV[k].matrixWorld);
-      if (Math.hypot(_x.x - _lap.x, _x.z - _lap.z) < 0.12) top = Math.max(top, _x.y);
-    }
-    if (top > -Infinity) {
-      _lap.y = top;
-      _fing.copy(_fw).addScaledVector(_side.set(-1, 0, 0).applyQuaternion(_wq), 0.4);
-      plantPaw(iLap, _lap, _up, _fing, sw, 0.5, 0.3);
-    }
+    plantPaw(0, _a, _up, _fw, sw, 0.1, 0.7, 0.5, true);
+    // his left: draped over the armrest's rounded front edge, needles hanging down
+    root.localToWorld(_lap.set(SLEEP.ARM.x, SLEEP.DRAPE.y, SLEEP.DRAPE.z));
+    _n2.set(...SLEEP.DRAPE.n).applyQuaternion(_wq);
+    _fing.set(0, -0.7, 0.7).applyQuaternion(_wq);
+    plantPaw(1, _lap, _n2, _fing, sw, 0.1, 0.7, 0.5, true);
     // the paws' own ticks (after the plant: the needles lift off and settle)
     arms[0].paw.rotation.x += tk('paw0');
     arms[1].paw.rotation.x += tk('paw1');

@@ -1,4 +1,5 @@
 import { createHushModel, animateHush } from './HushModel.js';
+import { loadHushModel } from './HushGltf.js';
 import { resolveCircle } from '../core/Collision.js';
 
 // keep his body out of walls and furniture (a safety net: the nav grid already keeps paths clear).
@@ -36,6 +37,15 @@ export class MrHush {
     this.m = createHushModel();
     this.root = this.m.root;
     game.scene.add(this.root);
+    // the Blender-built model (public/models/hush.glb) replaces the procedural one once it has loaded,
+    // carrying the pose over; if it fails to load he stays procedural
+    loadHushModel().then((nm) => {
+      Object.assign(nm.pose, this.m.pose);
+      game.scene.remove(this.root);
+      this.m = nm;
+      this.root = nm.root;
+      game.scene.add(this.root);
+    }).catch((e) => console.warn('hush.glb did not load; using the procedural Mr. Hush', e));
     this.voice = new HushVoice(game.audio);
     this.x = 5.2; this.z = 9.4; this.heading = Math.PI;
     this.state = 'dormant';
@@ -680,6 +690,7 @@ export class MrHush {
     r.position.set(this.x, 0, this.z);
     r.rotation.y = this.heading;
     animateHush(this.m, dt, this.g.time, this.phase);
+    if (this.m.after) this.m.after(dt); // (the Blender model: its own touches, IK, door paw, spot checks, sleep)
     const hp = this.headPos;
     this.voice.setPos(hp.x, hp.y, hp.z);
     // faint glints in the dark when close
