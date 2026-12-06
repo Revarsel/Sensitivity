@@ -3,6 +3,7 @@ import { buildGroup } from '../world/Builder.js';
 import { revealMaterial, PAT } from '../render/RevealMaterial.js';
 import { loadThimbleModel } from './ThimbleGltf.js';
 import { createThimbleRig, CRAWL } from './ThimbleRig.js';
+import { TUNE } from '../core/Tuning.js';
 
 // Thimble: Cradle & Co.'s porcelain "rocking companion", sitting in June's rocking chair in front of
 // her north window. In the holdout his chair is behind you and he grows restless when nobody sings to
@@ -14,18 +15,16 @@ import { createThimbleRig, CRAWL } from './ThimbleRig.js';
 // moment later there is a black blink and he is back in his chair. At 1 he comes for you. The music
 // box is Mr. Hush's song too, and it brings him to June's door or window (handled by Holdout).
 
-const SONG_SECONDS = 6.5;      // how long one wind of the music box plays
 const RESET_AFTER = [1.2, 1.8]; // music box → a black blink → he is back in his chair (seconds)
 const SEAT = { y: 0.47, z: -0.04 }; // rocker local space (seat top)
 // floor path from in front of his chair to just behind your seat (world x, z). It wanders a little.
 const PATH = [[13.82, 1.42], [13.25, 1.82], [13.5, 2.2], [14.02, 2.36]];
 const CLIMB = 0.55;            // the climb down counts as this many metres of progress
-const A0 = 0.22;               // agitation at which he starts to leave the chair
-const BURST_SPEED = 0.42;      // m/s when he moves
 const BURST_GAP = 0.1;         // he sets off once he is this far behind where his agitation puts him
 const WATCH_COS = Math.cos(0.42); // within ~24° of the centre of your view = watched
 const MOON = 0x8ea2cf;
-const GROW = 0.45;             // he swells up to 1 + GROW
+// (in Tuning.js: songSeconds (one wind of the music box), thimbleStart (agitation at which he leaves the
+// chair), thimbleSpeed (m/s when he moves), thimbleGrow (he swells up to 1 + this))
 const HEAD_H = 0.34;           // doll origin to the middle of his face, clinging (unscaled)
 // the rocking chair (props.rockingChair, its own space): the armrests' tops, where his hands rest
 // (the Blender doll), and the seat's front corners, which he holds as he lowers himself off it
@@ -299,7 +298,7 @@ export class Thimble {
   // ---------------------------------------------------------------- lifecycle
   // at 3:00 AM his chair has turned to face you (the holdout seat)
   begin(faceX, faceZ) {
-    this.active = true; this.a = A0 - 0.02; this.songT = 0; this.resetT = 0; this.beatT = 1.5; this.warned = false;
+    this.active = true; this.a = TUNE.thimbleStart - 0.02; this.songT = 0; this.resetT = 0; this.beatT = 1.5; this.warned = false;
     if (faceX !== undefined) this.rocker.rotation.y = Math.atan2(faceX - this.rocker.position.x, faceZ - this.rocker.position.z);
   }
   end() {
@@ -335,7 +334,7 @@ export class Thimble {
     if (this.songT > 0) return false;
     const g = this.g, c = this.rocker.position;
     const p = { x: c.x, y: 0.8, z: c.z };
-    this.songT = SONG_SECONDS;
+    this.songT = TUNE.songSeconds;
     this.resetT = RESET_AFTER[0] + Math.random() * (RESET_AFTER[1] - RESET_AFTER[0]);
     if (this.song) this.song.stop(0.1);
     this.song = g.audio.musicBox({ pos: p, bus: 'sfx', gain: 0.55, loops: 1, tempo: 64, wobble: 1.4 });
@@ -409,11 +408,11 @@ export class Thimble {
   // catches up in short crawling bursts (never while watched), and fidgets in between.
   creep(dt) {
     const L = this.pathLen || (this.pathLen = CLIMB + PATH.slice(1).reduce((s, p, i) => s + Math.hypot(p[0] - PATH[i][0], p[1] - PATH[i][1]), 0));
-    const uT = Math.max(0, Math.min(1, (this.a - A0) / (1 - A0)));
+    const uT = Math.max(0, Math.min(1, (this.a - TUNE.thimbleStart) / (1 - TUNE.thimbleStart)));
     if (!this.moving && (uT - this.u) * L > BURST_GAP) this.moving = true;
     let step = 0;
     if (this.moving) {
-      step = Math.min(uT - this.u, BURST_SPEED * dt / L);
+      step = Math.min(uT - this.u, TUNE.thimbleSpeed * dt / L);
       if (step <= 0) { this.moving = false; step = 0; }
       this.u += step;
     }
@@ -434,7 +433,7 @@ export class Thimble {
     if (u <= 0) { if (this.doll.parent !== this.rocker) this.toChair(); this.seatPose(dt); return; }
     if (this.doll.parent !== g.scene) g.scene.attach(this.doll);
     const climbK = Math.min(1, (u * L) / CLIMB);
-    this.doll.scale.setScalar(1 + GROW * this.a);
+    this.doll.scale.setScalar(1 + TUNE.thimbleGrow * this.a);
     const pl = g.player.pos;
     if (climbK < 1) {
       this.climbAt(climbK, PATH[0][0], PATH[0][1], Math.atan2(PATH[1][0] - PATH[0][0], PATH[1][1] - PATH[0][1]));
@@ -715,7 +714,7 @@ export class Thimble {
     // on your face: his face just in front of the lens (so the doll's origin sits a head's height below),
     // climbing up over it, shaking
     const climb = Math.max(0, t - leap[1]) * 0.1;
-    const sc = 1 + GROW + 0.15 * e;
+    const sc = 1 + TUNE.thimbleGrow + 0.15 * e;
     const target = this._tg || (this._tg = new THREE.Vector3());
     target.copy(cam.position).addScaledVector(f, 0.25 - climb * 0.25).addScaledVector(up, -HEAD_H * sc + climb - 0.02)
       .add(new THREE.Vector3((Math.random() - 0.5) * 0.012, (Math.random() - 0.5) * 0.012, (Math.random() - 0.5) * 0.012).multiplyScalar(k));

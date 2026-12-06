@@ -18,25 +18,24 @@ import { Holdout } from '../game/Holdout.js';
 import { TAPES, LORE_ORDER, OBJECTIVES, CHECKPOINTS } from '../game/Lore.js';
 import { loadSettings, saveSettings, loadSave, writeSave, QUALITY, VOLUME_SCALE, DEFAULTS, DIFFICULTY } from './Settings.js';
 import { playRecording, loadRecording } from '../audio/VoiceOver.js';
+import { TUNE } from './Tuning.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // seconds after breaking free during which a second grab is fatal (he is stunned for the first 2)
-// Breaking free when he grabs you: STRUGGLE_TIME seconds; each correct tap adds STRUGGLE_TAP and
-// progress drains STRUGGLE_DRAIN per second. About 4.3 alternating taps a second escapes (it used
+// Breaking free when he grabs you: TUNE.mashTime seconds; each correct tap adds TUNE.mashTap and
+// progress drains TUNE.mashDrain per second. About 4.3 alternating taps a second escapes (it used
 // to need ~6.5 in 3.4 s, which was too much).
-const STRUGGLE_TIME = 4.6, STRUGGLE_TAP = 0.09, STRUGGLE_DRAIN = 0.14;
 // The other two ways out of his grip (startStruggle picks one; the first grab is always the tapping).
-// Shove the jaw: his jaw opens and shuts every JAW_PERIOD s; press interact within JAW_WINDOW s (x the
-// difficulty's struggle multiplier) of its widest, JAW_HITS times, within JAW_TIME. A press off the beat
-// costs a hit. Play dead: he lifts you to his ear and listens; hold your breath within STILL_GRACE s and
-// keep holding it, touching nothing else, for STILL_TIME s (/ the multiplier), within STILL_LIMIT.
-const JAW_PERIOD = 1.15, JAW_WINDOW = 0.17, JAW_HITS = 3, JAW_TIME = 6.0;
-const STILL_TIME = 3.4, STILL_GRACE = 0.8, STILL_LIMIT = 6.5;
+// Shove the jaw: his jaw opens and shuts every TUNE.jawPeriod s; press interact within TUNE.jawWindow s (x the
+// difficulty's struggle multiplier) of its widest, TUNE.jawHits times, within TUNE.jawTime. A press off the beat
+// costs a hit. Play dead: he lifts you to his ear and listens; hold your breath within TUNE.stillGrace s and
+// keep holding it, touching nothing else, for TUNE.stillTime s (/ the multiplier), within STILL_LIMIT.
+const STILL_LIMIT = 6.5;
+// (the escapes' numbers are in Tuning.js: mashTime/Tap/Drain, jawPeriod/Window/Hits/Time, stillTime/Grace)
 const STRUGGLE_START = 0.55; // the scare's first moment, before any input counts
 // how far in front of you he holds you when he grabs (his face fits the view)
 const GRAB_DIST = 1.15;
 // strength of the faint glow around the player (RevealMaterial near-field, 3 m)
-const NEAR_GLOW = 0.07;
 
 // the jump scare's strobe: flash times in seconds (even = white, odd = red then a black frame)
 const SCARE_STROBE = [0, 0.09, 0.2, 0.33, 0.5, 0.72];
@@ -606,7 +605,7 @@ export class Game {
     if (o.visual !== false) {
       this.pulses.emit({
         x: o.x, y: o.y ?? 0.05, z: o.z,
-        radius: o.radius, strength: o.strength ?? 1, speed: o.speed ?? 11,
+        radius: o.radius, strength: o.strength ?? 1, speed: o.speed ?? TUNE.pulseSpeed,
         color: o.color ?? PULSE.PLAYER, linger: o.linger, euclid: o.euclid,
         hold: o.hold, tail: o.tail,
         reveals: o.source !== 'world', // ambient house noises don't light up evidence
@@ -639,7 +638,7 @@ export class Game {
 
   knock() {
     if (this.knockCool > 0) return;
-    this.knockCool = 0.85; // no spamming knocks to see
+    this.knockCool = TUNE.knockCool; // no spamming knocks to see
     const pl = this.player;
     const f = pl.forward();
     const e = pl.eye;
@@ -648,7 +647,7 @@ export class Game {
     const hits = ray.intersectObjects(this.house.meshes, false);
     const p = hits.length ? hits[0].point : new THREE.Vector3(pl.pos.x, 0.8, pl.pos.z);
     this.audio.play('knock', { pos: { x: p.x, y: p.y, z: p.z }, gain: hits.length ? 0.9 : 0.5, jitter: 0.1 });
-    this.sound({ x: p.x, y: p.y, z: p.z, radius: hits.length ? 6 : 4.2, strength: 1, source: 'player', kind: 'knock' });
+    this.sound({ x: p.x, y: p.y, z: p.z, radius: hits.length ? TUNE.knockRadius : TUNE.knockRadius * 0.7, strength: 1, source: 'player', kind: 'knock' });
   }
 
   // ================================================================ docs & tapes
@@ -857,7 +856,8 @@ export class Game {
       }
       this.lastStruggle = mode;
     }
-    const dur = !canEscape ? 1.2 : mode === 'jaw' ? JAW_TIME : mode === 'still' ? STILL_LIMIT : STRUGGLE_TIME;
+    if (canEscape && TUNE.escapeMode !== 'auto') mode = TUNE.escapeMode; // (sandbox: one way out only)
+    const dur = !canEscape ? 1.2 : mode === 'jaw' ? TUNE.jawTime : mode === 'still' ? STILL_LIMIT : TUNE.mashTime;
     this.struggle = { t: 0, p: 0, next: 'A', canEscape, onWin, onLose, dur, mode, hits: 0, cycle: -1, hitCycle: -1, held: 0, holding: false, fail: null };
   }
 
@@ -1029,16 +1029,16 @@ export class Game {
     if (s.mode === 'jaw' && s.canEscape) {
       // his jaw gapes and snaps shut; shove it as it opens widest
       const tt = Math.max(0, s.t - STRUGGLE_START);
-      const cyc = Math.floor(tt / JAW_PERIOD), ph = tt / JAW_PERIOD - cyc;
+      const cyc = Math.floor(tt / TUNE.jawPeriod), ph = tt / TUNE.jawPeriod - cyc;
       P.jaw = 0.12 + 0.88 * (0.5 - 0.5 * Math.cos(ph * Math.PI * 2));
       if (live && cyc !== s.cycle) { // the wet breath before it opens, and his face lit so you see it
         s.cycle = cyc;
         this.audio.play('hush_wet', { gain: 0.4, rate: 0.85 });
         this.lightScare(0.9, true);
       }
-      const near = live && Math.abs(ph - 0.5) * JAW_PERIOD < JAW_WINDOW * k;
+      const near = live && Math.abs(ph - 0.5) * TUNE.jawPeriod < TUNE.jawWindow * k;
       if (live) {
-        this.ui.struggle(true, s.hits / JAW_HITS, near ? 'go' : '', 'jaw', this.input.label('interact'));
+        this.ui.struggle(true, s.hits / TUNE.jawHits, near ? 'go' : '', 'jaw', this.input.label('interact'));
         if (input.actHit('interact')) {
           if (near) {
             if (s.hitCycle !== cyc) { // (a second press in the same opening is ignored)
@@ -1053,7 +1053,7 @@ export class Game {
           }
         }
       }
-      s.p = s.hits / JAW_HITS;
+      s.p = s.hits / TUNE.jawHits;
     } else if (s.mode === 'still' && s.canEscape) {
       // he holds you up to his ear and listens: hold your breath and touch nothing
       P.jaw = 0.08;
@@ -1066,8 +1066,8 @@ export class Game {
         s.holding = holding;
         if (['left', 'right', 'forward', 'back', 'interact', 'knock'].some((a) => input.actHit(a))) s.fail = 'moved';
         else if (holding) s.held += dt;
-        else if (s.held > 0 || s.t > STRUGGLE_START + STILL_GRACE) s.fail = 'breathed';
-        s.p = s.held / (STILL_TIME / k);
+        else if (s.held > 0 || s.t > STRUGGLE_START + TUNE.stillGrace) s.fail = 'breathed';
+        s.p = s.held / (TUNE.stillTime / k);
         this.ui.struggle(true, s.p, holding ? 'hold' : 'go', 'still', this.input.label('breath'));
         if (s.fail) { this.audio.play('breath_out', { gain: 0.7, rate: 1.0 }); s.t = s.dur + 1; }
       }
@@ -1075,12 +1075,12 @@ export class Game {
       if (live) {
         this.ui.struggle(true, s.p, s.next, 'mash');
         if (input.actHit(s.next === 'A' ? 'left' : 'right')) {
-          s.p += STRUGGLE_TAP * k;
+          s.p += TUNE.mashTap * k;
           s.next = s.next === 'A' ? 'D' : 'A';
           this.player.shake = Math.max(this.player.shake, 0.95); // each tap is a violent yank
           this.audio.play('hush_wet', { gain: 0.25, rate: 1.4 });
         }
-        s.p = Math.max(0, s.p - dt * STRUGGLE_DRAIN);
+        s.p = Math.max(0, s.p - dt * TUNE.mashDrain);
       }
       P.jaw = 0.8 + Math.sin(this.time * 30) * 0.2;
     }
@@ -1342,7 +1342,7 @@ export class Game {
       }
       pl.breathHeld = holding;
       // tucked away and still, you can hold it longer (about 12 s against 6.5 s in the open)
-      pl.breath = holding ? Math.max(0, pl.breath - dt / ((pl.mode === 'hide' ? 12 : 6.5) * this.diff.breath)) : Math.min(1, pl.breath + dt / 3.5);
+      pl.breath = holding ? Math.max(0, pl.breath - dt / ((pl.mode === 'hide' ? TUNE.breathHide : TUNE.breathWalk) * this.diff.breath)) : Math.min(1, pl.breath + dt / TUNE.breathRecover);
       this.ui.breath(pl.mode === 'hide' || hushClose || holding || pl.breath < 0.98, pl.breath, holding);
       this.breathT = (this.breathT || 0) - dt;
       if (hushClose && !holding && this.breathT <= 0) {
@@ -1466,7 +1466,7 @@ export class Game {
     this.distort = (this.distort || 0) * Math.exp(-dt * 4);
     fx.uDistort.value = this.distort * (calm < 1 ? 0.4 : 1);
     const e = this.player.eye;
-    const nearOn = this.state === 'menu' ? 0.0 : NEAR_GLOW;
+    const nearOn = this.state === 'menu' ? 0.0 : TUNE.nearGlow;
     this.shared.uPlayer.value.set(e.x, e.y - 0.3, e.z, nearOn);
   }
 

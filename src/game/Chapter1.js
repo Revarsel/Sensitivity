@@ -4,6 +4,7 @@ import { ownMaterials } from './Interactions.js';
 import { PULSE } from '../render/Pulses.js';
 import { OBJECTIVES, ITEMS } from './Lore.js';
 import { revealMaterial, PAT } from '../render/RevealMaterial.js';
+import { TUNE } from '../core/Tuning.js';
 
 const K = (k, t) => `<span><kbd>${k}</kbd>${t}</span>`;
 
@@ -11,7 +12,7 @@ const CELLAR = { x: 17.7, y: -0.8, z: 8.5 }; // below and behind the basement do
 
 // squeaky toys (rubber ducks): how many, how far from you and each other they land, and how long one stays
 // put after your sound has shown it to you (see updateToys)
-const TOY_COUNT = 4, TOY_FROM_YOU = 4, TOY_APART = 3, TOY_STAY = 4, TOY_STAY_MAX = 12;
+const TOY_COUNT = 4, TOY_FROM_YOU = 4, TOY_APART = 3; // (stay times: TUNE.toyStay, toyStayMax)
 
 export class Chapter1 {
   constructor(game) {
@@ -493,8 +494,8 @@ export class Chapter1 {
   }
 
   // Once your sound (or something you threw) has lit a duck up, it is somewhere else by the time you
-  // come back: when no pulse lights it any more (at least TOY_STAY s after it was seen; at most
-  // TOY_STAY_MAX) and you're not right by it, it moves to another spot.
+  // come back: when no pulse lights it any more (at least TUNE.toyStay s after it was seen; at most
+  // TUNE.toyStayMax) and you're not right by it, it moves to another spot.
   updateToys() {
     const g = this.g, pl = g.player.pos;
     if (!this.toysPlaced) {
@@ -506,7 +507,7 @@ export class Chapter1 {
       const lit = g.pulses.sweptOver(toy.x, 0.05, toy.z);
       if (toy.seenAt === null) {
         if (lit && ['player', 'object'].includes(g.pulses.lastSweptSrc)) toy.seenAt = this.t;
-      } else if (this.t - toy.seenAt > TOY_STAY && (!lit || this.t - toy.seenAt > TOY_STAY_MAX) && Math.hypot(toy.x - pl.x, toy.z - pl.z) > 3) {
+      } else if (this.t - toy.seenAt > TUNE.toyStay && (!lit || this.t - toy.seenAt > TUNE.toyStayMax) && Math.hypot(toy.x - pl.x, toy.z - pl.z) > 3) {
         this.placeToy(toy);
       }
     }

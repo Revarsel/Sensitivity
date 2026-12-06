@@ -7,18 +7,18 @@ import { resolveCircle } from '../core/Collision.js';
 const BODY_R = 0.46, LEGS_R = 0.3, LOW_Y = 1.05;
 // A door on his way that isn't open enough for him (under DOOR_PASS rad): he stops DOOR_STOP m short
 // of its centre, waits, then pushes it open with one paw and walks on once it is DOOR_PASS open. Casual
-// (DOOR_WAIT s, slow swing); when hunting, or when it was just shut on him, quicker (DOOR_WAIT_HUNT s,
+// (TUNE.doorWait s, slow swing); when hunting, or when it was just shut on him, quicker (TUNE.doorWaitHunt s,
 // faster swing, a louder knock off the stop). A half-open door: the wait scales with how shut it is
 // (at least DOOR_WAIT_MIN) and it swings on from where it is, so it takes less time.
-const DOOR_STOP = 1.25, DOOR_WAIT = 1.5, DOOR_WAIT_HUNT = 1.0, DOOR_WAIT_MIN = 0.2, DOOR_PASS = 0.95;
+const DOOR_STOP = 1.25, DOOR_WAIT_MIN = 0.2, DOOR_PASS = 0.95; // (the waits: TUNE.doorWait, doorWaitHunt)
 const DOOR_PUSH = 0.45; // arm reach while pushing a door (the paw meets the panel ~1.2 m out)
 // hiding-spot checks: how long he stands at the spot (longer if he heard you get in)
-const CHECK_TIME = 2.6, HEARD_CHECK = 3.6;
-const CLEARED_FOR = 30; // seconds a spot he found empty stays off his list
+// (TUNE.checkTime, heardCheck; clearedFor: seconds a spot he found empty stays off his list)
 import { HushVoice } from '../audio/Audio.js';
 import { PULSE } from '../render/Pulses.js';
+import { TUNE } from '../core/Tuning.js';
 
-const SPEED = { wander: 1.05, investigate: 1.7, hunt: 3.3, search: 0, check: 1.5, holdout: 1.25, rush: 2.6 };
+export const SPEED = { wander: 1.05, investigate: 1.7, hunt: 3.3, search: 0, check: 1.5, holdout: 1.25, rush: 2.6 };
 const STRIDE = { wander: 1.15, investigate: 1.2, hunt: 1.55, check: 1.15, holdout: 1.15, rush: 1.4 };
 
 export const WAYPOINTS = [
@@ -115,7 +115,7 @@ export class MrHush {
   wakeLimits() {
     const early = !this.g.chapter?.flags?.keyFound;
     const d = this.g.diff?.wake ?? 1; // difficulty
-    return early ? [0.8 * d, 2.8 * d] : [0.45 * d, 1.4 * d];
+    return early ? [TUNE.wakeEarlyOne * d, TUNE.wakeEarlyTotal * d] : [TUNE.wakeOne * d, TUNE.wakeTotal * d];
   }
 
   hear(o) {
@@ -123,7 +123,7 @@ export class MrHush {
     if (this.state === 'dormant' && this.wakeable) {
       // asleep in the chair: he only stirs for loud noise, but noise adds up
       const f = this.g.house.field;
-      const r = o.radius * this.hearMul * 0.85 * (this.g.diff?.hear ?? 1);
+      const r = o.radius * this.hearMul * TUNE.hearing * 0.85 * (this.g.diff?.hear ?? 1);
       if (Math.hypot(o.x - this.x, o.z - this.z) > r) return; // the path is never shorter than a straight line
       const dd = f.sample(f.compute(o.x, o.z, 1, r + 0.5), this.x, this.z);
       const k = 1 - dd / r;
@@ -159,7 +159,7 @@ export class MrHush {
     // after a check came up empty he gives up on this spot: quiet sounds from a hiding player don't pull him back
     if (this.leaving() && o.soft && o.source === 'player' && this.g.player.hidden) return;
     const field = this.g.house.field;
-    const reach = o.radius * this.hearMul * (this.g.diff?.hear ?? 1);
+    const reach = o.radius * this.hearMul * TUNE.hearing * (this.g.diff?.hear ?? 1);
     if (Math.hypot(o.x - this.x, o.z - this.z) > reach) return; // too far even in a straight line
     const dist = field.sample(field.compute(o.x, o.z, 1, reach + 0.5), this.x, this.z);
     if (dist > reach) return;
@@ -190,7 +190,7 @@ export class MrHush {
     const alert = this.state === 'hunt' || this.state === 'investigate' || this.state === 'search' || this.state === 'check';
     if (fromPlayer) {
       // soft sounds (creeping, breathing, slow doors) only make him curious unless you're right on top of him
-      const huntAt = o.soft ? 0.75 : 0.42;
+      const huntAt = o.soft ? TUNE.huntSoft : TUNE.huntLoud;
       if (intensity > huntAt || (alert && !o.soft && intensity > 0.12) || this.state === 'hunt') {
         // remember what gave you away (shown on the death screen if he gets you)
         this.huntCause = o.kind === 'step' ? (this.g.player.moveState === 'sprint' ? 'run' : 'step') : (o.kind || 'step');
@@ -270,16 +270,16 @@ export class MrHush {
     const pl = g.player;
     const dP = Math.hypot(pl.pos.x - this.x, pl.pos.z - this.z);
     if (dP < 9) this.lastPlayerNear = g.time;
-    if (this.state === 'dormant') this.sleepNoise = Math.max(0, (this.sleepNoise || 0) - dt * 0.12);
+    if (this.state === 'dormant') this.sleepNoise = Math.max(0, (this.sleepNoise || 0) - dt * TUNE.sleepDecay);
     const roaming = ['wander', 'investigate', 'search', 'check'].includes(this.state);
     if (roaming) {
       // menace: the longer he's away from you, the more he drifts your way
-      if (dP > 8) this.menace = Math.min(1, this.menace + dt / 45);
+      if (dP > 8) this.menace = Math.min(1, this.menace + dt / TUNE.menaceTime);
       else if (dP < 5) this.menace = Math.max(0, this.menace - dt / 12);
       // scent: silent isn't invisible when you're right next to him
-      if (dP < 2.3 && !pl.hidden && pl.mode === 'walk') this.smellT += dt;
+      if (dP < TUNE.smellDist && !pl.hidden && pl.mode === 'walk') this.smellT += dt;
       else this.smellT = Math.max(0, this.smellT - dt * 0.5);
-      if (this.smellT > 2.5) {
+      if (this.smellT > TUNE.smellTime) {
         this.smellT = 0;
         this.sniff(1);
         this.voice.cut();
@@ -321,7 +321,7 @@ export class MrHush {
       case 'investigate': {
         P.listen = Math.max(0, P.listen - dt);
         moveSpeed = SPEED.investigate;
-        if (this.followPath(dt, moveSpeed)) this.setState('search', { timer: 3.5 + Math.random() * 2 });
+        if (this.followPath(dt, moveSpeed)) this.setState('search', { timer: TUNE.searchInvestigate * (1 + Math.random() * 0.57) });
         break;
       }
       case 'hunt': {
@@ -333,7 +333,7 @@ export class MrHush {
         if (this.canTrack(dP)) this.goal = { x: pl.pos.x, z: pl.pos.z };
         if (this.followPath(dt, moveSpeed)) {
           this.searchFrom = { x: this.x, z: this.z };
-          this.setState('search', { timer: 3 + Math.random() * 1.5 });
+          this.setState('search', { timer: TUNE.searchHunt * (1 + Math.random() * 0.5) });
           this.huntedRecently = true;
         }
         break;
@@ -365,7 +365,7 @@ export class MrHush {
             this.checkPhase = 1; this.timer = 0; this.breathFail = false; this.findSniffed = false;
             // he heard you get in here: he takes longer over it (hold your breath longer)
             const heard = this.heardEnter && this.heardEnter.spot === spot && g.time - this.heardEnter.t < 25;
-            this.checkDur = heard ? HEARD_CHECK : CHECK_TIME;
+            this.checkDur = heard ? TUNE.heardCheck : TUNE.checkTime;
             // Only when he's chasing you (he hunted you just now) does he open the spot up; otherwise he
             // listens at it, shut. Opened, he may find you even holding your breath: the difficulty's
             // base chance, more for each earlier time you hid here, more if he heard you get in.
@@ -385,13 +385,13 @@ export class MrHush {
           this.timer += dt;
           if (!this.m.after) P.reach = Math.min(1, P.reach + dt * 2.5); // (the old model's check pose)
           // (the Blender model plays a sequence for this kind of spot, from its geometry: HushGltf.js)
-          if (this.checkOpen) P.spot = { kind: spot.under ? 'bed' : spot.id === 'linen' ? 'closet' : 'wardrobe', x: spot.x, z: spot.z, face: spot.face, t: this.timer, dur: this.checkDur || CHECK_TIME };
+          if (this.checkOpen) P.spot = { kind: spot.under ? 'bed' : spot.id === 'linen' ? 'closet' : 'wardrobe', x: spot.x, z: spot.z, face: spot.face, t: this.timer, dur: this.checkDur || TUNE.checkTime };
           else { P.spot = null; P.listen = 1; } // listening at it, shut
           // face the hiding spot
           this.turnToward(spot.x, spot.z, dt, 6);
           if (g.player.hidden === spot && this.timer > 0.5 && !g.player.breathHeld) this.breathFail = true;
           // he goes quiet and sniffs, then reaches in and finds you
-          const dur = this.checkDur || CHECK_TIME;
+          const dur = this.checkDur || TUNE.checkTime;
           if (this.willFind && g.player.hidden === spot) {
             if (!this.findSniffed && this.timer > dur * 0.4) { this.findSniffed = true; this.sniff(1); }
             if (this.timer > dur * 0.72) {
@@ -399,7 +399,7 @@ export class MrHush {
               this.grabCause = this.findCause; this.startGrab(true); break;
             }
           }
-          if (this.timer > (this.checkDur || CHECK_TIME)) {
+          if (this.timer > (this.checkDur || TUNE.checkTime)) {
             P.reach = 0;
             this.checkPhase = 0;
             // only your breathing gives you away: holding it through the check always works
@@ -408,7 +408,7 @@ export class MrHush {
             if (caught) { this.grabCause = 'hidden'; this.startGrab(true); break; }
             // came up empty: from now on he ignores soft sounds from a hidden player (see hear()),
             // even while he checks somewhere else, so your breathing afterwards can't drag him back
-            this.leaveUntil = g.time + 15;
+            this.leaveUntil = g.time + TUNE.leaveFor;
             this.clearedAt[spot.id] = g.time;
             // keep searching others, a little less likely each time
             const next = Math.random() < 0.45 ? this.pickHideToCheck(spot) : null;
@@ -589,7 +589,7 @@ export class MrHush {
       const rot = d.rotation, tx = d.hinge.x + Math.cos(rot) * d.width, tz = d.hinge.y - Math.sin(rot) * d.width;
       const fx = Math.sin(this.heading), fz = Math.cos(this.heading);
       const cross = fx * (tz - this.z) - fz * (tx - this.x);
-      this.doorStop = { d, t: 0, wait: Math.max(DOOR_WAIT_MIN, (fast ? DOOR_WAIT_HUNT : DOOR_WAIT) * shut), fast, shut, arm: 0, armI: cross > 0 ? 0 : 1 };
+      this.doorStop = { d, t: 0, wait: Math.max(DOOR_WAIT_MIN, (fast ? TUNE.doorWaitHunt : TUNE.doorWait) * shut), fast, shut, arm: 0, armI: cross > 0 ? 0 : 1 };
       if (prev !== d && shut > 0.6) this.sniff(0.5);
       this.doorWait = d;
       return;
@@ -599,7 +599,7 @@ export class MrHush {
   pickHideToCheck(exclude) {
     // a spot he has just found empty is off his list for a while
     const now = this.g.time;
-    const spots = this.g.house.hideSpots.filter((s) => s !== exclude && now - (this.clearedAt[s.id] ?? -1e9) > CLEARED_FOR);
+    const spots = this.g.house.hideSpots.filter((s) => s !== exclude && now - (this.clearedAt[s.id] ?? -1e9) > TUNE.clearedFor);
     const ref = this.searchFrom || { x: this.x, z: this.z };
     let best = null, bestScore = 0;
     for (const s of spots) {
@@ -630,7 +630,7 @@ export class MrHush {
   // nothing found: leave the area for a while (see leaving())
   giveUp() {
     this.huntedRecently = false;
-    this.leaveUntil = this.g.time + 15;
+    this.leaveUntil = this.g.time + TUNE.leaveFor;
     this.menace = Math.min(this.menace, 0.2);
     this.setState('wander');
     this.timer = 0.6;
@@ -645,7 +645,7 @@ export class MrHush {
 
   // after the player breaks free
   stun() {
-    this.setState('stunned', { timer: 2 });
+    this.setState('stunned', { timer: TUNE.stunTime });
     this.m.pose.grab = 0;
   }
 

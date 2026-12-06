@@ -1,9 +1,9 @@
 import * as THREE from 'three';
 import { cloneReveal, setHighlight } from '../render/RevealMaterial.js';
 import { PULSE } from '../render/Pulses.js';
+import { TUNE } from '../core/Tuning.js';
 
 // Give an object its own material copies so it can be highlighted alone.
-const REVEAL_HOLD = 4.5, REVEAL_FADE = 2.5;
 
 export function ownMaterials(obj) {
   const mats = [];
@@ -51,8 +51,8 @@ export class Interactions {
     const input = g.input;
     const cam = g.camera;
     const pl = g.player;
-    // evidence glow: dark until a sound's wave sweeps over it, then fully lit for REVEAL_HOLD s
-    // and fading over REVEAL_FADE s. Aiming at it unrevealed gives only a faint hint.
+    // evidence glow: dark until a sound's wave sweeps over it, then fully lit for TUNE.revealHold s
+    // and fading over TUNE.revealFade s. Aiming at it unrevealed gives only a faint hint.
     for (const it of this.list) {
       if (!it.highlight || !it.obj.userData.mats) continue;
       const p = it.obj.getWorldPosition(this.tmp);
@@ -72,7 +72,7 @@ export class Interactions {
         }
       }
       const since = g.time - (it._revealAt ?? -1e9);
-      const lit = since < REVEAL_HOLD ? 1 : Math.max(0, 1 - (since - REVEAL_HOLD) / REVEAL_FADE);
+      const lit = since < TUNE.revealHold ? 1 : Math.max(0, 1 - (since - TUNE.revealHold) / TUNE.revealFade);
       const aim = it === this.current ? (lit > 0.05 ? 1 : 0.3) : 0;
       const target = !on ? 0 : Math.max(lit * 0.85, aim);
       it._hl = (it._hl ?? 0) + (target - (it._hl ?? 0)) * Math.min(1, dt * (target > (it._hl ?? 0) ? 10 : 4));

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { FIELD_INF } from './SoundField.js';
+import { TUNE } from '../core/Tuning.js';
 
 export const MAX_PULSES = 24;
 
@@ -33,6 +34,12 @@ export function createSharedUniforms() {
     uPlayer: { value: new THREE.Vector4(0, 0, 0, 0.05) },
     uTime: { value: 0 },
     uGain: { value: 1 },
+    // the reveal light's shape (Tuning 'glow'): A = (glow limit, share above it, your sounds' peak, the
+    // world's peak); B = (your ring, the world's ring, afterglow level, seconds at full brightness after
+    // the wave); C = (radius of the faint light round you, -, -, -)
+    uGlowA: { value: new THREE.Vector4(0.33, 0.22, 0.19, 0.25) },
+    uGlowB: { value: new THREE.Vector4(0.36, 0.42, 0.15, 0.55) },
+    uGlowC: { value: new THREE.Vector4(3.0, 0, 0, 0) },
   };
 }
 
@@ -82,13 +89,13 @@ export class PulseSystem {
     s.active = true;
     s.x = o.x; s.y = o.y ?? 0.1; s.z = o.z;
     s.radius = o.startRadius ?? 0.0;
-    s.speed = o.speed ?? 11;
+    s.speed = o.speed ?? TUNE.pulseSpeed;
     s.maxR = radius;
     s.strength = o.strength ?? 1;
     s.color = o.color ?? 0;
     s.euclid = !!o.euclid;
     s.age = 0;
-    s.linger = o.linger ?? 1.4;
+    s.linger = o.linger ?? TUNE.pulseLinger;
     // the dim afterglow outlives the front: linger holds it, then it takes about as long again to fade out
     // hold: seconds the dim afterglow stays after the front (default linger*1.3);
     // tail: seconds it then takes to fade out (default linger*2.1)

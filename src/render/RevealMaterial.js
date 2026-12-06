@@ -22,6 +22,9 @@ uniform vec4 uFlash;
 uniform vec4 uPlayer;
 uniform float uTime;
 uniform float uGain;
+uniform vec4 uGlowA;
+uniform vec4 uGlowB;
+uniform vec4 uGlowC;
 
 float hash13(vec3 p3) {
   p3 = fract(p3 * 0.1031);
@@ -51,8 +54,8 @@ float fieldDist(int i, vec2 xz) {
 }
 
 // Accumulate the reveal light arriving at world point p with normal n.
-#define GLOW_KNEE 0.33
-#define GLOW_OVER 0.22
+#define GLOW_KNEE uGlowA.x
+#define GLOW_OVER uGlowA.y
 vec3 gatherReveal(vec3 p, vec3 n, out float ringOut) {
   vec3 sp = p + n * 0.17;
   vec3 col = vec3(0.0);
@@ -87,11 +90,11 @@ vec3 gatherReveal(vec3 p, vec3 n, out float ringOut) {
     float lam = 0.42 + 0.58 * clamp(dot(n, L / max(ll, 1e-3)) * 0.5 + 0.5, 0.0, 1.0);
     // full brightness for a moment after the wave passes, then a quick drop to a dim afterglow
     // that lingers (B.y eases that out)
-    float fresh = 1.0 - smoothstep(0.55, 0.85, passed);
+    float fresh = 1.0 - smoothstep(uGlowB.w, uGlowB.w + 0.3, passed);
     int ci = int(mod(code, 4.0));
     // the player's own sounds (palette 0) peak a little lower than the world's
-    float peak = ci == 0 ? 0.19 : 0.25;
-    float glow = B.x * (inside * B.y * fall * lam * (0.15 + peak * fresh) + ring * (ci == 0 ? 0.36 : 0.42) * fall);
+    float peak = ci == 0 ? uGlowA.z : uGlowA.w;
+    float glow = B.x * (inside * B.y * fall * lam * (uGlowB.z + peak * fresh) + ring * (ci == 0 ? uGlowB.x : uGlowB.y) * fall);
     col += uPalette[ci] * glow;
     ringOut += ring * fall * B.x;
   }
@@ -101,7 +104,7 @@ vec3 gatherReveal(vec3 p, vec3 n, out float ringOut) {
   // near-field: barely make out what is right in front of you
   float pd = distance(p, uPlayer.xyz);
   // a faint glow close around the player, so standing still isn't pitch black
-  float nk = 1.0 - smoothstep(0.0, 3.0, pd);
+  float nk = 1.0 - smoothstep(0.0, uGlowC.x, pd);
   float near = uPlayer.w * nk * nk;
   col += uPalette[0] * near * (0.6 + 0.4 * clamp(dot(n, normalize(uPlayer.xyz - p)), 0.0, 1.0));
   // ambient (night vision, dawn)

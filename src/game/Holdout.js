@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { PULSE } from '../render/Pulses.js';
 import { Thimble } from '../entities/Thimble.js';
+import { TUNE } from '../core/Tuning.js';
 
 const NODES = {
   LIVING: { x: 4.3, z: 11.0 },
@@ -33,7 +34,6 @@ const CAMS = [
   { name: 'KITCHEN', pos: [10.4, 2.4, 7.4], look: [15.8, 0.6, 12.4], node: 'KITCHEN', room: { x: 13.6, z: 11.0 } },
 ];
 
-const HOUR_SEC = 80;
 // per hour (3, 4, 5 AM). delay: warning at the door before he goes silent (then attacks or slips
 // away). leave: chance he slips away instead of attacking (door, or an untriggered window visit).
 // wait: seconds he waits outside the window before acting on his own (a knock that lights him starts it now).
@@ -45,13 +45,11 @@ const PARAMS = [
   { interval: 3.4, aggr: 0.76, delay: 2.4, push: 0.30, need: 9, react: 1.4, rise: 0.0191, leave: 0.25, wait: 4 },
 ];
 const FIGHT_KEYS = ['forward', 'left', 'back', 'right']; // W A S D by default (rebindable)
-const PUSH_BACK = 0.07, WRONG_KEY = 0.05, WINDOW_HOLD = 2.4;
-const SONG_COOL = 10;                 // shared wait after the lure lullaby or the music box
-const LURE_COST = 15, MUSIC_COST = 6; // monitor battery (%) per lure lullaby / per wind of the music box
 const WIN_GLASS = { x: 17.0, y: 1.45, z: 2.5 }; // June's window (east wall)
 const BANG_REST = 0.28, BANG_HIT = 0.1; // arm reach hitting the door or the shutters: measured so the claws stop at the surface
-const FIRST_WINDOW_REACT = 3; // seconds to get the shutters shut on his first window visit each night
-const HUSH_SILENCE = 1.2; // the door: seconds of total silence (no sound, no light) before the fight, or before he slinks off
+// (in Tuning.js: hourSec, fightPushBack, fightWrongKey, windowHold, songCool (the shared wait after the lure
+// lullaby or the music box), lureCost / musicCost (battery %), firstWindowReact (s to shut the shutters on his
+// first window visit each night), doorSilence (s of total silence at the door before the fight or he slinks off))
 const QUIET_LEAVE = [3, 5.5]; // slipping away: seconds he stays silent and dark before his humming fades back in
 const WINDOW_LUNGE = 0.15; // shutters smashed → he's in your face (the grab's lunge does the rest)
 const DASH_TIME = 0.4, GRAB_REACH = 1.15; // a lost door fight: he bursts in and has you in 0.4 s
@@ -184,13 +182,13 @@ export class Holdout {
     this.time += dt;
     if (this.songCool > 0) this.songCool -= dt;
     this.updateEchoes(dt);
-    const hour = Math.floor(this.time / HOUR_SEC);
+    const hour = Math.floor(this.time / TUNE.hourSec);
     if (hour !== this.lastHour) {
       this.lastHour = hour;
       this.hour = hour;
       if (hour > 0 && hour < 3) g.clockChime(3 + hour);
     }
-    const mins = Math.floor((this.time % HOUR_SEC) / HOUR_SEC * 60);
+    const mins = Math.floor((this.time % TUNE.hourSec) / TUNE.hourSec * 60);
     // dawn waits for a death already under way
     if (hour >= 3 && !['breach', 'caughtWait', 'thimble'].includes(this.mode)) { this.beginDawn(); return; }
     g.ui.clock(true, 3 + hour, mins);
@@ -318,9 +316,9 @@ export class Holdout {
 
   playLullaby() {
     const g = this.g;
-    if (this.battery < LURE_COST || this.songCool > 0) { g.audio.play('blip', { bus: 'ui', rate: 0.6, gain: 0.6 }); return; }
-    this.battery -= LURE_COST;
-    this.songCool = SONG_COOL;
+    if (this.battery < TUNE.lureCost || this.songCool > 0) { g.audio.play('blip', { bus: 'ui', rate: 0.6, gain: 0.6 }); return; }
+    this.battery -= TUNE.lureCost;
+    this.songCool = TUNE.songCool;
     const cam = this.cams[this.channel];
     if (this.lure) this.lure.stop(0.1);
     this.lure = g.audio.musicBox({ pos: { x: cam.room.x, y: 1.0, z: cam.room.z }, bus: 'sfx', gain: 0.55, loops: 1, wobble: 2.5, radio: true, tempo: 70 });
@@ -466,7 +464,7 @@ export class Holdout {
           break;
         }
         const pushing = this.windowPhase === 'push';
-        if (!pushing && this.holding === 'window') { this.windowPhase = 'push'; this.timer = WINDOW_HOLD; this.cueT = 0; break; }
+        if (!pushing && this.holding === 'window') { this.windowPhase = 'push'; this.timer = TUNE.windowHold; this.cueT = 0; break; }
         if (this.cueT <= 0) {
           if (pushing) {
             // the shutters are shut: he tries them (you feel it; the light is on your side)
@@ -482,7 +480,7 @@ export class Holdout {
         }
         if (!pushing) {
           if (this.timer <= 0) {
-            if (this.holding === 'window') { this.windowPhase = 'push'; this.timer = WINDOW_HOLD; this.cueT = 0; }
+            if (this.holding === 'window') { this.windowPhase = 'push'; this.timer = TUNE.windowHold; this.cueT = 0; }
             else this.breach(false);
           }
         } else if (this.holding !== 'window') this.breach(false);
@@ -574,7 +572,7 @@ export class Holdout {
     const g = this.g;
     this.windowPhase = 'react';
     // short on purpose, except the first visit of the night (you're still learning the room)
-    this.timer = this.windowSeen ? this.params.react : Math.max(FIRST_WINDOW_REACT * g.diff.react, this.params.react);
+    this.timer = this.windowSeen ? this.params.react : Math.max(TUNE.firstWindowReact * g.diff.react, this.params.react);
     this.windowSeen = true;
     this.cueT = 0.4;
     // the glass gives a little under his paw; a breath if you woke him with the knock
@@ -589,7 +587,7 @@ export class Holdout {
     if (this.breathLoop) { this.breathLoop.stop(0.12); this.breathLoop = null; }
     this.doorShake = 0;
     this.willLeave = Math.random() < this.params.leave;
-    this.timer = this.willLeave ? 0.9 + Math.random() * 0.6 : HUSH_SILENCE;
+    this.timer = this.willLeave ? 0.9 + Math.random() * 0.6 : TUNE.doorSilence;
   }
 
   // he leaves without a sound (no steps, no light); his humming fades back in a few seconds later
@@ -630,7 +628,7 @@ export class Holdout {
     for (const act of FIGHT_KEYS) {
       if (!input.actHit(act)) continue;
       if (act === F.key) {
-        F.o = Math.max(0, F.o - PUSH_BACK);
+        F.o = Math.max(0, F.o - TUNE.fightPushBack);
         F.i++;
         F.prog = F.i / F.need;
         F.key = F.seq[F.i];
@@ -638,7 +636,7 @@ export class Holdout {
         g.audio.play('door_push', { pos: { x: 12, y: 1.1, z: 5.0 }, gain: 0.8, rate: 0.9 + 0.25 * F.prog + (Math.random() - 0.5) * 0.04 });
         g.player.shake = Math.max(g.player.shake, 0.25);
       } else {
-        F.o += WRONG_KEY;
+        F.o += TUNE.fightWrongKey;
         F.wrong = 0.35;
         g.audio.play('door_locked', { pos: { x: 12, y: 1.1, z: 5.0 }, gain: 0.5, rate: 0.8 });
       }
@@ -690,10 +688,10 @@ export class Holdout {
   // ------------------------------------------------------------ Thimble
   singToThimble() {
     const g = this.g;
-    if (this.songCool > 0 || this.battery < MUSIC_COST || this.thimble.singing) { g.audio.play('blip', { bus: 'ui', rate: 0.6, gain: 0.6 }); return; }
+    if (this.songCool > 0 || this.battery < TUNE.musicCost || this.thimble.singing) { g.audio.play('blip', { bus: 'ui', rate: 0.6, gain: 0.6 }); return; }
     if (!this.thimble.sing()) return;
-    this.battery -= MUSIC_COST;
-    this.songCool = SONG_COOL;
+    this.battery -= TUNE.musicCost;
+    this.songCool = TUNE.songCool;
     const p = this.thimble.worldPos;
     g.sound({ x: p.x, z: p.z, y: 1, radius: 3.5, strength: 0.5, color: PULSE.WORLD, source: 'object' });
     // it's his song too: it brings him to June's room
