@@ -162,8 +162,17 @@ export class Game {
   on(evt, fn) { (this.listeners[evt] ||= []).push(fn); }
   emit(evt, data) { for (const fn of this.listeners[evt] || []) fn(data); }
 
+  // UI text grows with the window: 1 at 900 px tall (never below 1), up to 2.4 (a 4K screen at 100%),
+  // times the Text size setting
+  applyUIScale() {
+    const k = { small: 0.88, normal: 1, large: 1.25 }[this.settings?.textSize] || 1;
+    const ui = Math.min(2.4, Math.max(1, window.innerHeight / 900)) * k;
+    document.documentElement.style.setProperty('--ui', ui.toFixed(3));
+  }
+
   resize() {
     const w = window.innerWidth, h = window.innerHeight;
+    this.applyUIScale();
     // cap the number of shaded pixels: the reveal shader is per-pixel heavy
     const maxPixels = 2.4e6;
     let pr = Math.min(window.devicePixelRatio || 1, 2);
@@ -200,6 +209,7 @@ export class Game {
     if (!this.player.creepToggle) this.player.creepOn = false;
     this.player.shakeMul = s.reduceFlash ? 0.3 : 1;
     this.ui.el('subs').classList.toggle('large', s.subSize === 'large');
+    this.applyUIScale();
     this.camera.fov = s.fov; this.camera.updateProjectionMatrix();
     this.pipeline.fx.uBrightness.value = s.brightness;
     this.pipeline.fx.uGrain.value = s.grain ? 0.065 : 0.0;

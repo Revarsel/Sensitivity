@@ -1,4 +1,5 @@
 :root {
+  --ui: 1; /* UI text scale: the window's height (1 at 900 px) times the Text size setting (Game.applyUIScale) */
   --void: #050608;
   --ink: #0b0c0f;
   --bone: #d8d1c2;
@@ -40,6 +41,7 @@ html, body {
 #ui {
   position: fixed;
   inset: 0;
+  zoom: var(--ui); /* the whole UI scales together with the window (Game.applyUIScale) */
   pointer-events: none;
   z-index: 2;
 }

@@ -379,6 +379,7 @@ export class UI {
         ${choice('grain', 'Film grain', [[true, 'On'], [false, 'Off']])}
         <span class="label">Accessibility</span>
         ${choice('subtitles', 'Subtitles', [[true, 'On'], [false, 'Off']])}
+        ${choice('textSize', 'Text size', [['small', 'Small'], ['normal', 'Normal'], ['large', 'Large']], 'Menus, prompts and documents; text also grows with the window')}
         ${choice('subSize', 'Subtitle size', [['normal', 'Normal'], ['large', 'Large']])}
         ${choice('reduceFlash', 'Reduce flashing', [[false, 'Off'], [true, 'On']], 'Softer lightning, red flashes and shake')}
         ${choice('reduceLoud', 'Reduce sudden loud sounds', [[false, 'Off'], [true, 'On']], 'Quieter, softer jumpscares and stings')}
@@ -443,7 +444,8 @@ export class UI {
     const wrap = this.el('doc-paper'), paper = wrap.querySelector('.paper');
     if (!paper) return;
     paper.style.zoom = 1;
-    const avail = window.innerHeight - 150 - 28;
+    const ui = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--ui')) || 1; // (#ui is zoomed)
+    const avail = window.innerHeight / ui - 150 - 28;
     const z = Math.max(0.72, Math.min(1, avail / paper.offsetHeight));
     paper.style.zoom = z;
     requestAnimationFrame(() => this.el('doc').classList.toggle('scrolls', wrap.scrollHeight > wrap.clientHeight + 4));

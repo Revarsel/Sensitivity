@@ -16,6 +16,7 @@ export const DEFAULTS = {
   grain: true,
   subtitles: true,
   subSize: 'normal',     // 'normal' | 'large'
+  textSize: 'normal',    // 'small' | 'normal' | 'large': the whole UI's text, on top of scaling with the window
   reduceFlash: false,    // softer lightning, red flashes, chromatic aberration and camera shake
   creepMode: 'hold',     // 'hold' | 'toggle'
   quality: 'high',
