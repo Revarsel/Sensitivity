@@ -533,3 +533,41 @@ export function fencePost(b, M, len) {
   b.box(M.paintedWood, 0, 0.3, -0.04, len, 0.38, -0.02);
   b.box(M.paintedWood, 0, 0.85, -0.04, len, 0.93, -0.02);
 }
+
+// ---- small set dressing (each was a loop in House.furnish; now local space so the layout can place it)
+export function mailPile(b, M) {
+  for (let i = 0; i < 9; i++) b.boxC(M.paper, Math.sin(i * 2.3) * 0.12, 0.004 + i * 0.003, Math.cos(i * 1.7) * 0.12, 0.22, 0.003, 0.11, 0, i * 0.7, 0);
+}
+
+// torn-out stuffing on the floor: 'ring' (round the armchair) or 'line' (across the bathroom)
+export function stuffing(b, M, kind) {
+  if (kind === 'ring') for (let i = 0; i < 8; i++) b.sphere(M.stuffing, Math.sin(i * 1.9) * 0.6, 0.03, Math.cos(i * 2.7) * 0.5, 0.05 + (i % 3) * 0.02, 1.2, 0.5, 1, 7);
+  else for (let i = 0; i < 6; i++) b.sphere(M.stuffing, i * 0.35, 0.04, Math.sin(i * 2.1) * 0.6, 0.06 + (i % 2) * 0.03, 1.3, 0.45, 1, 7);
+}
+
+// two boards nailed across a door (origin on the floor at the door's centre line, against the wall)
+export function nailedBoards(b, M) {
+  b.boxC(M.darkWood, 0, 1.08, 0, 0.035, 0.13, 1.18, 0.28, 0, 0); // below the note
+  b.boxC(M.darkWood, 0, 0.62, 0, 0.035, 0.13, 1.18, -0.2, 0, 0);
+}
+
+// June's shelf with an empty space where a plush once sat (origin at the shelf's back end corner)
+export function plushShelf(b, M) {
+  b.box(M.paintedWood, 0, 1.5, 0, 0.3, 1.53, 1.4);
+  for (let i = 0; i < 3; i++) b.sphere(M.plushSmall, 0.16, 1.62, 0.2 + i * 0.32, 0.09, 1, 1.1, 1, 10);
+}
+
+// the mobile above June's bed (origin on the floor below it)
+export function mobile(b, M) {
+  b.cyl(M.darkMetal, 0, 2.2, 0, 0.004, 0.004, 1.0, 4);
+  for (let i = 0; i < 5; i++) {
+    const a = (i / 5) * Math.PI * 2;
+    b.cyl(M.linen, Math.cos(a) * 0.22, 1.85, Math.sin(a) * 0.22, 0.002, 0.002, 0.3, 3);
+    b.sphere(i % 2 ? M.toyYellow : M.toyBlue, Math.cos(a) * 0.22, 1.68, Math.sin(a) * 0.22, 0.04, 1, 1, 1, 8);
+  }
+}
+
+export function mailbox(b, M) {
+  b.cyl(M.darkWood, 0, 0.55, 0, 0.04, 0.04, 1.1, 8);
+  b.rbox(M.darkMetal, 0, 1.18, 0, 0.22, 0.24, 0.45, 0.1);
+}

@@ -6,6 +6,7 @@ import { SoundField } from '../render/SoundField.js';
 import { dustMaterial } from '../render/RevealMaterial.js';
 import LAYOUT from './layout.json';
 import { loadHouseShell } from './HouseGltf.js';
+import { placeItems } from './furnish.js';
 
 // The layout (rooms, walls and their openings, skins, windows, doors, porch) is data in layout.json,
 // shared with the Blender build (tools/blender/house.py). The structure built from it (floors, ceilings,
@@ -24,6 +25,8 @@ export class House {
     this.b = new Builder();
     this.sb = new Builder(); // the shell
     this.sb.colliders = this.b.colliders; // (one list, in build order)
+    this.fb = new Builder(); // the furniture, rugs and decals (layout.json `furniture`)
+    this.fb.colliders = this.b.colliders;
     this.field = new SoundField({ minX: -3, minZ: -3, sizeX: 23, sizeZ: 20, cell: 0.25 });
     this.doors = [];
     this.zones = [];
@@ -156,11 +159,6 @@ export class House {
     this.rooms.push({ name, x0, z0, x1, z1 });
   }
 
-  rug(mat, x0, z0, x1, z1) {
-    this.b.rbox(mat, (x0 + x1) / 2, 0.006, (z0 + z1) / 2, x1 - x0, 0.012, z1 - z0, 0.005, 1);
-    this.zones.push({ x0, z0, x1, z1, surface: SURF.RUG, pri: 1 });
-  }
-
   // window glass etc. built inside the wall opening; `face` is the interior normal direction
   windowAt(x, z, w, h, sill, face, curtains) {
     const rot = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[face];
@@ -210,7 +208,8 @@ export class House {
 
     this.shellMeshes = this.sb.build(this.root);
     this.shell = 'code';
-    this.meshes = [...this.shellMeshes, ...b.build(this.root)]; // (raycast targets)
+    this.furnitureMeshes = this.fb.build(this.root);
+    this.meshes = [...this.shellMeshes, ...this.furnitureMeshes, ...b.build(this.root)]; // (raycast targets)
     this.colliders = b.colliders;
     this.addDust();
   }
@@ -267,182 +266,62 @@ export class House {
     return out;
   }
 
+  // The furniture, rugs and decals: layout.json's `furniture` list, placed by furnish.js into `fb`.
+  // What the game needs to know about some of them is set here, by hooks at their place in the list.
   furnish() {
-    const M = this.M, b = this.b;
-    const at = (x, z, r, fn) => b.at(x, 0, z, r, fn);
-    const S = Math.PI, E = Math.PI / 2, Wd = -Math.PI / 2; // facing: S=north? (rot=PI faces -z)
-
-    // ===== FOYER
-    this.rug(M.rugBlue, 7.65, 12.95, 8.85, 13.75);
-    at(7.0, 13.45, 0, () => P.coatRack(b, M));
-    at(9.62, 12.4, Wd, () => { P.sideTable(b, M); b.at(0.08, 0.755, 0.02, 0.3, () => P.rotaryPhone(b, M)); });
-    b.at(6.5 + T / 2 + 0.004, 1.55, 12.4, E, () => P.mirror(b, M, 0.55, 0.8));
-    b.at(6.5 + T / 2 + 0.004, 1.6, 8.3, E, () => P.frame(b, M, 0.4, 0.5, M.photo0));
-    b.at(8.25, 0, 10.5, 0, () => P.ceilingLamp(b, M));
-    // mail pile by the door
-    for (let i = 0; i < 9; i++) b.boxC(M.paper, 8.95 + Math.sin(i * 2.3) * 0.12, 0.004 + i * 0.003, 13.35 + Math.cos(i * 1.7) * 0.12, 0.22, 0.003, 0.11, 0, i * 0.7, 0);
-
-    // ===== LIVING ROOM
-    this.rug(M.rug, 1.2, 10.4, 4.2, 13.0);
-    at(0.33, 11.0, E, () => P.fireplace(b, M));
-    at(0.25, 8.3, E, () => P.bookshelf(b, M, 1.4, 2.0));
-    this.tvLocal = null;
-    at(5.2, 7.38, 0, () => { this.tvScreen = P.crtOnStand(b, M); });
-    this.tvScreen = { x: 5.2 + this.tvScreen.x, y: this.tvScreen.y, z: 7.38 + this.tvScreen.z, w: this.tvScreen.w, h: this.tvScreen.h };
-    // Mr Hush's armchair, facing the TV
-    // stretched so Mr. Hush (1.25 m across) actually fits between the wings
-    at(5.2, 9.55, S, () => P.armchair(b, M, undefined, { sx: 1.6, sz: 1.45 }));
-    this.hushChair = { x: 5.2, z: 9.3, rot: S }; // his back against the cushion, legs over the front
-    at(2.6, 13.4, S, () => P.sofa(b, M, 2.1));
-    at(2.6, 11.85, 0, () => P.coffeeTable(b, M));
-    at(0.45, 13.5, 0, () => P.floorLamp(b, M));
-    at(4.75, 13.86, S, () => P.radiator(b, M, 1.0));
-    b.at(6.5 - T / 2 - 0.004, 1.5, 12.9, Wd, () => P.frame(b, M, 0.5, 0.62, M.photo2));
-    b.at(3.0, 0, 10.5, 0, () => P.ceilingLamp(b, M));
-    // stuffing tufts and a dark stain around the armchair
-    for (let i = 0; i < 8; i++) b.sphere(M.stuffing, 4.6 + Math.sin(i * 1.9) * 0.6, 0.03, 10.3 + Math.cos(i * 2.7) * 0.5, 0.05 + (i % 3) * 0.02, 1.2, 0.5, 1, 7);
-    this.decal(M.bloodSplat2, 5.0, 0.004, 10.25, 1.1, 1.1, 'floor', 0.5);
-
-    // ===== HALLWAY
-    this.rug(M.rug, 1.1, 5.6, 15.9, 6.4);
-    at(0.32, 6.0, E, () => P.grandfatherClock(b, M));
-    this.clockPos = { x: 0.4, y: 1.0, z: 6.0 };
-    this.pendulum = buildGroup((g) => P.pendulum(g, M));
-    this.pendulum.position.set(0.32 + 0.12, 1.4, 6.0);
-    this.root.add(this.pendulum);
-    at(9.6, 5.27, 0, () => P.sideTable(b, M, 0.5, 0.32));
-    at(16.6, 6.0, Wd, () => P.wardrobe(b, M, { noDoors: true }));
-    this.hideSpots.push({ id: 'linen', name: 'Linen closet', x: 16.6, z: 6.0, out: { x: 15.9, z: 6.0 }, hushAt: { x: 15.55, z: 6.0 }, face: Wd, eyeY: 1.5, uses: 0 });
-    // photos along the hall
-    const hallPhotos = [[2.0, M.photo1], [5.9, M.photo0], [10.9, M.photo2], [15.2, M.photo1]];
-    hallPhotos.forEach(([x, m], i) => b.at(x, 1.55 + (i % 2) * 0.1, 5 + T / 2 + 0.004, 0.0, () => P.frame(b, M, 0.34, 0.42, m)));
-    b.at(4.0, 0, 6.0, 0, () => P.ceilingLamp(b, M));
-    b.at(12.0, 0, 6.0, 0, () => P.ceilingLamp(b, M));
-    // Diane's scratched writing
-    this.decal(M.hallWriting, 11.0, 1.35, 7 - T / 2 - 0.006, 1.4, 0.7, 'wallS');
+    const M = this.M, S = Math.PI, E = Math.PI / 2, Wd = -Math.PI / 2;
+    const refs = {};
+    placeItems(this.fb, M, LAYOUT.furniture, {
+      placed: (it, ret) => { if (it.ref) refs[it.ref] = { it, ret }; },
+      clock: () => {
+        this.clockPos = { x: 0.4, y: 1.0, z: 6.0 };
+        this.pendulum = buildGroup((g) => P.pendulum(g, M));
+        this.pendulum.position.set(0.32 + 0.12, 1.4, 6.0);
+        this.root.add(this.pendulum);
+      },
+      hideSpots: () => {
+        this.hideSpots.push({ id: 'linen', name: 'Linen closet', x: 16.6, z: 6.0, out: { x: 15.9, z: 6.0 }, hushAt: { x: 15.55, z: 6.0 }, face: Wd, eyeY: 1.5, uses: 0 });
+        this.hideSpots.push({ id: 'wardrobe', name: 'Wardrobe', x: 0.38, z: 2.6, out: { x: 1.1, z: 2.6 }, hushAt: { x: 1.43, z: 2.6 }, face: E, eyeY: 1.5, uses: 0 });
+        this.hideSpots.push({ id: 'bed', name: 'Under the bed', x: 3.0, z: 1.5, out: { x: 3.0, z: 2.6 }, hushAt: { x: 3.0, z: 3.05 }, face: 0, eyeY: 0.2, uses: 0, under: true });
+        // the wardrobes' doors hang on real hinges (spot.doors: [left, right]); Mr. Hush opens them when he
+        // checks one (MrHush: from the model's m.spotDoors)
+        for (const spot of this.hideSpots) {
+          if (spot.under) continue;
+          const g = new THREE.Group();
+          g.position.set(spot.x, 0, spot.z);
+          g.rotation.y = spot.face;
+          spot.doors = [-1, 1].map((sx) => {
+            const pivot = buildGroup((db) => P.wardrobeDoor(db, M, sx));
+            pivot.position.set(sx * 0.55, 0, 0.28);
+            g.add(pivot);
+            return pivot;
+          });
+          this.root.add(g);
+        }
+      },
+      rocker: () => {
+        this.rocker = buildGroup((g) => P.rockingChair(g, M));
+        // in front of the north window, facing out of it (the holdout turns him to face you; he is then
+        // behind the seat; in the holdout Thimble climbs down from it and creeps toward you when you look away)
+        this.rocker.position.set(13.75, 0, 0.75);
+        this.rocker.rotation.y = Math.PI;
+        this.root.add(this.rocker);
+        this.b.colliders.push({ minX: 13.35, maxX: 14.15, minZ: 0.3, maxZ: 1.2, maxY: 1.1 });
+      },
+    });
+    for (const r of LAYOUT.furniture) {
+      if (r.rug) { const [x0, z0, x1, z1] = r.box; this.zones.push({ x0, z0, x1, z1, surface: SURF.RUG, pri: 1 }); }
+    }
+    const tv = refs.tvScreen;
+    this.tvScreen = { x: tv.it.x + tv.ret.x, y: tv.ret.y, z: tv.it.z + tv.ret.z, w: tv.ret.w, h: tv.ret.h };
+    this.hushChair = { x: 5.2, z: 9.3, rot: S }; // his back against the armchair's cushion, legs over the front
     // creaky boards (whole width) and partial patches
     this.creaky.push({ x0: 5.0, z0: 5.0, x1: 5.5, z1: 7.0 }, { x0: 10.25, z0: 5.0, x1: 10.75, z1: 7.0 }, { x0: 14.75, z0: 5.0, x1: 15.25, z1: 7.0 });
-
-    // ===== KITCHEN
-    // drawers 1, 4, 5 are movable (Chapter1.makeDrawers): batteries + "search the drawers"
-    at(13.1, 13.61, S, () => P.counter(b, M, 5.0, { sink: 0.1, skipDrawers: [1, 4, 5] }));
-    at(16.12, 13.6, S, () => P.stove(b, M));
-    b.at(11.45, 0, 13.75, S, () => P.upperCabinet(b, M, 1.7));
-    b.at(14.7, 0, 13.75, S, () => P.upperCabinet(b, M, 1.8));
-    at(16.45, 7.5, Wd, () => P.fridge(b, M));
-    at(12.4, 10.2, 0, () => P.diningTable(b, M));
-    at(11.4, 10.2, E, () => P.chair(b, M));
-    at(13.4, 10.2, Wd, () => P.chair(b, M));
-    at(12.4, 9.45, 0, () => P.chair(b, M));
-    at(12.6, 11.4, 0.3, () => P.chair(b, M, true));
-    b.at(12.4, 0, 10.2, 0, () => P.ceilingLamp(b, M));
-    // the basement door is nailed shut from this side: two boards across it
-    b.boxC(M.darkWood, 17 - T / 2 - 0.03, 1.08, 8.5, 0.035, 0.13, 1.18, 0.28, 0, 0); // below the note
-    b.boxC(M.darkWood, 17 - T / 2 - 0.03, 0.62, 8.5, 0.035, 0.13, 1.18, -0.2, 0, 0);
-    // gore: drag trail from the basement door
-    this.decal(M.bloodTrail, 16.0, 0.004, 8.6, 1.8, 0.9, 'floor', 0.2);
-    this.decal(M.bloodHand, 17 - T / 2 - 0.015, 0.75, 9.3, 0.6, 0.6, 'wallW');
-    this.decal(M.bloodSplat, 15.0, 0.004, 9.1, 0.8, 0.8, 'floor', 1.3);
-
-    // ===== DIANE'S BEDROOM
-    at(3.0, 1.12, 0, () => P.bed(b, M, 1.5, 2.05, { blanket: M.fabricGreen }));
-    at(1.95, 0.3, 0, () => P.nightstand(b, M));
-    at(4.05, 0.3, 0, () => P.nightstand(b, M, { noTopDrawer: true })); // key drawer is movable
-    at(0.38, 2.6, E, () => P.wardrobe(b, M, { noDoors: true }));
-    this.hideSpots.push({ id: 'wardrobe', name: 'Wardrobe', x: 0.38, z: 2.6, out: { x: 1.1, z: 2.6 }, hushAt: { x: 1.43, z: 2.6 }, face: E, eyeY: 1.5, uses: 0 });
-    this.hideSpots.push({ id: 'bed', name: 'Under the bed', x: 3.0, z: 1.5, out: { x: 3.0, z: 2.6 }, hushAt: { x: 3.0, z: 3.05 }, face: 0, eyeY: 0.2, uses: 0, under: true });
-    // the wardrobes' doors hang on real hinges (spot.doors: [left, right]); Mr. Hush opens them when he
-    // checks one (MrHush: from the model's m.spotDoors)
-    for (const spot of this.hideSpots) {
-      if (spot.under) continue;
-      const g = new THREE.Group();
-      g.position.set(spot.x, 0, spot.z);
-      g.rotation.y = spot.face;
-      spot.doors = [-1, 1].map((sx) => {
-        const pivot = buildGroup((db) => P.wardrobeDoor(db, M, sx));
-        pivot.position.set(sx * 0.55, 0, 0.28);
-        g.add(pivot);
-        return pivot;
-      });
-      this.root.add(g);
-    }
-    at(1.6, 4.68, S, () => P.dresser(b, M, 1.3));
-    b.at(1.6, 1.25, 5 - T / 2 - 0.006, S, () => P.mirror(b, M, 0.7, 0.85));
-    at(5.4, 0.36, 0, () => P.sewingTable(b, M));
-    at(5.95, 1.55, -0.6, () => P.dressForm(b, M));
-    b.at(3.0, 0, 3.4, 0, () => P.ceilingLamp(b, M));
-    b.at(0.08 + T / 2, 1.6, 4.1, E, () => P.frame(b, M, 0.4, 0.5, M.photo1));
-    this.decal(M.bloodSmear, 3.0, 0.555, 1.9, 1.2, 0.8, 'floor', 0.0);
-
-    // ===== BATHROOM
-    at(7.55, 0.47, 0, () => P.bathtub(b, M));
-    at(9.62, 1.7, Wd, () => P.toilet(b, M));
-    at(9.68, 3.3, Wd, () => P.bathSink(b, M));
-    b.at(10 - T / 2 - 0.004, 1.35, 3.3, Wd, () => P.mirror(b, M, 0.6, 0.8));
-    this.decal(M.mirrorWriting, 10 - T / 2 - 0.045, 1.75, 3.3, 0.62, 0.32, 'wallW');
-    this.decal(M.bloodSplat, 7.6, 0.004, 1.6, 1.2, 1.2, 'floor', 0.4);
-    this.decal(M.bloodSplat2, 8.8, 0.004, 3.6, 0.9, 0.9, 'floor', 2.1);
-    this.decal(M.bloodHand, 6.5 + T / 2 + 0.006, 0.9, 2.4, 0.7, 0.7, 'wallE');
-    this.decal(M.bloodSmear, 7.0, 1.0, 0.0 + T / 2 + 0.014, 1.2, 0.9, 'wallN');
-    for (let i = 0; i < 6; i++) b.sphere(M.stuffing, 7.2 + i * 0.35, 0.04, 2.0 + Math.sin(i * 2.1) * 0.6, 0.06 + (i % 2) * 0.03, 1.3, 0.45, 1, 7);
-    b.at(8.25, 0, 2.5, 0, () => P.ceilingLamp(b, M));
-
-    // ===== JUNE'S ROOM
-    this.rug(M.rugBlue, 12.6, 1.6, 15.2, 3.8);
-    at(10.6, 1.0, 0, () => P.childBed(b, M));
-    at(10.6, 2.4, E, () => P.toyChest(b, M));
-    at(15.9, 4.68, S, () => P.dresser(b, M, 1.1));
-    this.rocker = buildGroup((g) => P.rockingChair(g, M));
-    // in front of the north window, facing out of it (the holdout turns him to face you; he is then
-    // behind the seat; in the holdout Thimble climbs down from it and creeps toward you when you look away)
-    this.rocker.position.set(13.75, 0, 0.75);
-    this.rocker.rotation.y = Math.PI;
-    this.root.add(this.rocker);
-    this.b.colliders.push({ minX: 13.35, maxX: 14.15, minZ: 0.3, maxZ: 1.2, maxY: 1.1 });
-    b.at(15.4, 1.55, 0 + T / 2 + 0.004, 0, () => P.frame(b, M, 0.5, 0.65, M.poster));
-    // height chart on the door casing (room side)
-    this.decal(M.heightChart, 12.62, 1.15, 5 - T / 2 - 0.03, 0.13, 2.3, 'wallS');
-    // shelf with an empty space where a plush once sat
-    b.box(M.paintedWood, 10.1, 1.5, 3.0, 10.4, 1.53, 4.4);
-    for (let i = 0; i < 3; i++) b.sphere(M.plushSmall, 10.26, 1.62, 3.2 + i * 0.32, 0.09, 1, 1.1, 1, 10);
-    // mobile above the bed
-    b.cyl(M.darkMetal, 10.6, 2.2, 1.0, 0.004, 0.004, 1.0, 4);
-    for (let i = 0; i < 5; i++) {
-      const a = (i / 5) * Math.PI * 2;
-      b.cyl(M.linen, 10.6 + Math.cos(a) * 0.22, 1.85, 1.0 + Math.sin(a) * 0.22, 0.002, 0.002, 0.3, 3);
-      b.sphere(i % 2 ? M.toyYellow : M.toyBlue, 10.6 + Math.cos(a) * 0.22, 1.68, 1.0 + Math.sin(a) * 0.22, 0.04, 1, 1, 1, 8);
-    }
-    b.at(13.5, 0, 2.5, 0, () => P.ceilingLamp(b, M));
     this.holdoutSeat = { x: 14.15, z: 2.95, y: 0.95 };
-
-    // switches
-    for (const [x, z, r] of [[3.8, 7 - T / 2, S], [5.25, 5 - T / 2, S], [12.75, 5 - T / 2, S], [7.3, 5 - T / 2, S]]) {
-      b.at(x, 1.25, z - 0.004, r, () => P.switchPlate(b, M));
-    }
   }
 
   exterior() {
-    const M = this.M, b = this.b;
-    for (const e of LAYOUT.exterior) this.sb.box(M[e.mat], ...e.box); // the ground and the porch
-    // tree + swing outside June's window, fence
-    b.at(19.4, 0, 3.6, 0.4, () => P.tree(b, M));
-    b.at(-2.5, 0, -2.2, 0, () => P.fencePost(b, M, 22.0));
-    b.at(19.8, 0, -2.0, -Math.PI / 2, () => P.fencePost(b, M, 17.5));
-    // mailbox
-    b.cyl(M.darkWood, 5.5, 0.55, 17.5, 0.04, 0.04, 1.1, 8);
-    b.rbox(M.darkMetal, 5.5, 1.18, 17.5, 0.22, 0.24, 0.45, 0.1);
-    // exterior wall colliders are via walls; ground colliders not needed
-  }
-
-  decal(mat, x, y, z, w, h, kind, rot = 0) {
-    const g = new THREE.PlaneGeometry(w, h);
-    if (kind === 'floor') { g.rotateX(-Math.PI / 2); g.rotateY(rot); }
-    else if (kind === 'wallN') { /* faces +z */ }
-    else if (kind === 'wallS') { g.rotateY(Math.PI); }
-    else if (kind === 'wallE') { g.rotateY(Math.PI / 2); }
-    else if (kind === 'wallW') { g.rotateY(-Math.PI / 2); }
-    g.translate(x, y, z);
-    this.b.add(mat, g);
+    for (const e of LAYOUT.exterior) this.sb.box(this.M[e.mat], ...e.box); // the ground and the porch (the tree, fence and mailbox are in the furniture list)
   }
 
   addDust() {
