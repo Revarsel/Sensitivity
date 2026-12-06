@@ -1,0 +1,49 @@
+/* The sandbox's tuning panel (src/tools/Sandbox.js): outside the zoomed #ui layer, above it. */
+.sbx {
+  position: fixed; top: 0; right: 0; bottom: 0; width: min(440px, 100vw);
+  z-index: 50; overflow-y: auto; overscroll-behavior: contain;
+  background: rgba(5, 6, 8, 0.96); border-left: 1px solid rgba(216, 209, 194, 0.14);
+  color: var(--bone); font-family: var(--mono); font-size: 12px; line-height: 1.4;
+  padding: 0 18px 28px; transform: translateX(100%); transition: transform 0.18s ease;
+  scrollbar-width: thin; scrollbar-color: var(--ash) transparent;
+}
+.sbx.on { transform: none; }
+.sbx header { position: sticky; top: 0; z-index: 1; background: rgba(5, 6, 8, 0.98); padding: 16px 0 10px; border-bottom: 1px solid rgba(216, 209, 194, 0.1); display: flex; align-items: baseline; justify-content: space-between; gap: 12px; }
+.sbx h2 { margin: 0; font-family: var(--serif); font-weight: 400; font-size: 26px; }
+.sbx header span { color: var(--bone-dim); font-size: 11px; letter-spacing: 0.06em; }
+.sbx h3 { margin: 16px 0 6px; font-family: var(--mono); font-weight: 500; font-size: 10.5px; letter-spacing: 0.16em; text-transform: uppercase; color: var(--bone-dim); }
+.sbx .sbx-count { color: var(--blood); letter-spacing: 0.06em; text-transform: none; }
+.sbx-btns { display: flex; flex-wrap: wrap; gap: 6px 14px; margin: 4px 0; }
+.sbx button {
+  all: unset; cursor: pointer; font-family: var(--mono); font-size: 11.5px; color: var(--bone);
+  border-bottom: 1px solid rgba(216, 209, 194, 0.25); padding: 2px 0;
+}
+.sbx button:hover, .sbx button:focus-visible { color: #fff; border-bottom-color: var(--blood); }
+.sbx-check { display: inline-flex; gap: 6px; align-items: center; color: var(--bone); cursor: pointer; }
+.sbx-check input { accent-color: var(--oxblood); margin: 0; }
+.sbx-read { margin: 4px 0 0; padding: 8px 10px; background: rgba(216, 209, 194, 0.04); border: 1px solid rgba(216, 209, 194, 0.08); color: var(--bone-dim); font-size: 11px; white-space: pre-wrap; min-height: 6em; }
+.sbx-note { margin: 4px 0; color: var(--bone-dim); font-size: 11px; }
+.sbx-group { border-top: 1px solid rgba(216, 209, 194, 0.08); }
+.sbx-group summary { cursor: pointer; padding: 9px 0; font-family: var(--serif); font-size: 17px; color: var(--bone); list-style: none; }
+.sbx-group summary::before { content: '+ '; font-family: var(--mono); color: var(--bone-dim); }
+.sbx-group[open] summary::before { content: '\2212  '; }
+.sbx-row { display: grid; grid-template-columns: 1fr 120px 64px; gap: 4px 10px; align-items: center; padding: 6px 0 8px; border-bottom: 1px dashed rgba(216, 209, 194, 0.06); }
+.sbx-row small { grid-column: 1 / -1; color: var(--ash); font-size: 10.5px; margin-top: -2px; }
+.sbx-name { cursor: pointer; }
+.sbx-row.changed .sbx-name { color: var(--blood); }
+.sbx-row.changed .sbx-name::after { content: '  (default ' attr(data-def) ')'; color: var(--ash); font-size: 10.5px; }
+.sbx-row input[type=range] { width: 100%; accent-color: var(--oxblood); margin: 0; }
+.sbx-row input[type=number] {
+  width: 100%; box-sizing: border-box; background: transparent; color: var(--bone); font: inherit;
+  border: 0; border-bottom: 1px solid rgba(216, 209, 194, 0.2); padding: 2px 0; text-align: right;
+}
+.sbx-choice { grid-column: 2 / 4; display: flex; gap: 12px; justify-content: flex-end; }
+.sbx-choice button.sel { color: #fff; border-bottom-color: var(--blood); }
+.sbx-out { width: 100%; box-sizing: border-box; margin-top: 8px; background: rgba(216, 209, 194, 0.04); color: var(--bone); border: 1px solid rgba(216, 209, 194, 0.12); font: 11px var(--mono); padding: 8px; resize: vertical; }
+.sbx-toast {
+  position: fixed; left: 18px; top: 18px; z-index: 51; max-width: min(560px, calc(100vw - 480px));
+  background: rgba(5, 6, 8, 0.92); border: 1px solid rgba(142, 27, 22, 0.6); color: var(--bone);
+  font: 12px/1.45 var(--mono); padding: 9px 14px; opacity: 0; transition: opacity 0.2s; pointer-events: none;
+}
+.sbx-toast.on { opacity: 1; }
+.sbx-badge { position: fixed; right: 12px; bottom: 10px; z-index: 49; font: 10.5px var(--mono); letter-spacing: 0.1em; color: var(--ash); pointer-events: none; text-transform: uppercase; }

@@ -7,8 +7,9 @@ export default defineConfig({
     target: 'es2022',
     chunkSizeWarningLimit: 1500,
     rollupOptions: {
-      // the game, the sound test page (sounds.html) and the model viewer (models.html), tools with notes for review passes
-      input: { main: 'index.html', sounds: 'sounds.html', models: 'models.html' },
+      // the game, the sound test page (sounds.html), the model viewer (models.html) and the sandbox (sandbox.html: the game
+      // with ?sandbox), tools for review passes
+      input: { main: 'index.html', sounds: 'sounds.html', models: 'models.html', sandbox: 'sandbox.html' },
     },
   },
 });

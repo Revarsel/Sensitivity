@@ -34,6 +34,7 @@ npm run build    # must pass before committing
 - World meshes must use `revealMaterial()` (custom MRT shader), never standard Three.js materials, or they won't render.
 - UI: no emoji, no glass or blur panels, no rounded app buttons. Use the CSS tokens and fonts in `src/styles/main.css`. Keep the dark analog-horror look.
 - Input: never check raw key codes for gameplay. Use `input.act/actHit/actUp('action')`. New rebindable keys go in `ACTIONS` in `src/core/Keybinds.js`. Avoid Ctrl as a default (Ctrl+W closes the browser tab).
+- Numbers that shape how the game feels (timings, speeds, chances, light) live in `src/core/Tuning.js` and are read as `TUNE.<key>`, so the sandbox (`/sandbox.html`) can tune them live. Add new ones there.
 - Commit messages must not contain model names.
 
 ## Git workflow

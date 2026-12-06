@@ -17,6 +17,8 @@ npm run preview    # serve the production build
 
 `/models.html` is a model viewer: Mr. Hush and Thimble drawn as in the game, every animation playable, with notes. Both are built in Blender from code (`tools/blender/hush.py`, `tools/blender/thimble.py`; see `docs/ARCHITECTURE.md`) and the game uses those models. The house (structure, furniture, rugs and decals) is built in Blender too (`tools/blender/house.py`, from the layout in `src/world/layout.json`; hand detail in `tools/blender/house_detail.blend`); the game uses it only with `?blenderHouse` for now.
 
+`/sandbox.html` opens the game with a tuning panel (press the backquote key `): you can't die, you can jump to any scene (checkpoints, the holdout at any hour, the key, the batteries), push Mr. Hush around, and change about 90 values (his senses and speeds, the grab and escapes, hiding, the light, the holdout) while you play. Changes stay in your browser; *Copy changes* gives them as text to make them the defaults.
+
 `/sounds.html` (on the dev server or the deployed site) is a sound test page: every sound in the game, playable on its own or in scenes, with its own volume and pitch, quick change tags and a comment box next to each, for a listening pass.
 
 Use a desktop browser with WebGL2 (Chrome, Edge, Firefox or Safari 16+). Headphones are strongly recommended, because the audio is positional and much of the game is heard rather than seen.

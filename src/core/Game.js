@@ -19,6 +19,7 @@ import { TAPES, LORE_ORDER, OBJECTIVES, CHECKPOINTS } from '../game/Lore.js';
 import { loadSettings, saveSettings, loadSave, writeSave, QUALITY, VOLUME_SCALE, DEFAULTS, DIFFICULTY } from './Settings.js';
 import { playRecording, loadRecording } from '../audio/VoiceOver.js';
 import { TUNE } from './Tuning.js';
+import { Sandbox } from '../tools/Sandbox.js';
 
 const smooth = (a, b, x) => { const t = Math.max(0, Math.min(1, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
 // seconds after breaking free during which a second grab is fatal (he is stunned for the first 2)
@@ -150,6 +151,8 @@ export class Game {
     this.timer = new THREE.Timer();
     this.setupMenuWorld();
     this.prewarmGPU();
+    // ?sandbox: the tuning panel, scene shortcuts and no dying (src/tools/Sandbox.js)
+    if (new URLSearchParams(location.search).has('sandbox')) this.sandbox = new Sandbox(this);
   }
 
   // Upload every texture and compile every shader now, so the first look into a room doesn't stutter.
@@ -473,7 +476,7 @@ export class Game {
     if (locked && this.resumePending) { this.resetPause(); return; }
     // a capture request still in flight when we paused: give the cursor back to the menu
     if (locked && this.paused) { this.input.exitLock(); return; }
-    if (!locked && (this.state === 'play' || this.state === 'holdout') && !this.paused && !this.docOpen && !this.dev) this.pause(true);
+    if (!locked && (this.state === 'play' || this.state === 'holdout') && !this.paused && !this.docOpen && !this.dev && !this.sandbox?.open) this.pause(true);
   }
 
   onKey(e) {
@@ -1100,6 +1103,7 @@ export class Game {
 
   // reason: 'thimble' when the doll killed you (holdout)
   die(holdout = false, reason = null) {
+    if (this.sandbox?.god) { this.sandbox.survive(holdout, reason); return; } // (the sandbox: you can't die)
     const pl = this.player;
     // read the reason now (a later death or reset can't overwrite it before the screen shows)
     const causeLine = this.causeText(reason === 'thimble' ? 'thimble' : this.deathCause);
@@ -1267,7 +1271,7 @@ export class Game {
 
     // reading a document does not stop the world: Mr. Hush keeps coming (you just can't move or look
     // while you read; if he grabs you, the document drops and the grab plays out)
-    const sim = !this.paused && ['play', 'holdout', 'cutscene', 'dead', 'menu'].includes(st);
+    const sim = !this.paused && !this.sandbox?.holds() && ['play', 'holdout', 'cutscene', 'dead', 'menu'].includes(st);
     if (sim) {
       if (st === 'play' || st === 'holdout' || st === 'cutscene') {
         if (this.player.mode !== 'grabbed' && this.player.mode !== 'locked' && !this.docOpen) this.player.look(m.dx, m.dy, this.settings.sensitivity, this.settings.invertY);
@@ -1471,6 +1475,7 @@ export class Game {
   }
 
   render(dt) {
+    this.sandbox?.tick(dt);
     const ho = this.holdout;
     if (ho.active && ho.monitorUp) {
       const amb = this.shared.uAmbient.value;
