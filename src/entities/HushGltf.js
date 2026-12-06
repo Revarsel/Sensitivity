@@ -6,11 +6,42 @@ import { solveTwoBone } from './IK.js';
 // Mr. Hush built in Blender (tools/blender/hush.py -> public/models/hush.glb), loaded into the same
 // shape as createHushModel() returns, so animateHush() drives it unchanged: the skeleton has the
 // same bone names and parents as the old rig (plus knees), and every bone rests with no rotation.
-// after() runs once animateHush has posed it: the bent arms, and two-bone IK keeping the feet on
-// the floor (the knees bend) and the paws above it.
+// after() runs once animateHush has posed it: the bent arms, a paw planted flat on a door it is
+// pushing (pose.doorPaw), and two-bone IK keeping the feet on the floor (the knees bend) and the paws
+// above it.
 // Materials are matched by name and replaced with the game's reveal shader (skinned), so he gets
 // the same outlines and sound pulses as everything else.
 const FOOT_H = 0.08, TIP_H = 0.03; // sole marker and paw-tip clearance above the floor
+// pushing a door: the palm goes flat on the panel DOOR_IN m in from its free edge, DOOR_Y m up, pads
+// upright; he leans into it (DOOR_LEAN rad) and turns a little toward that side
+const DOOR_IN = 0.24, DOOR_Y = 1.18, DOOR_LEAN = 0.2, DOOR_TWIST = 0.12;
+// checking hiding spots (pose.spot = { kind, x, z, face, t, dur }): the furniture's sizes (props.js
+// wardrobe and bed) and each sequence's timing (s) and amounts. back: how far he steps back (m) so
+// the doors clear him; fwd: back in as he stoops; stoop, bow, tilt, roll, nod: torso, neck and head
+// (rad); kneel: hips down (m); sweep: the raking paw's side-to-side (m); pawOut: how far outside the
+// footboard that paw stays (the arm is too thick for the 22 cm gap: the needles go under).
+export const SPOT = {
+  W: 1.1, D: 0.6, T: 0.04, L: 2.05, FOOT_Y: 0.6,
+  wardrobe: { open: [0.4, 1.1], ang: 1.2, back: 0.38, lean: [1.1, 1.7], fwd: 0.0, kneel: 0.35, stoop: 0.62, bow: 0.5, tilt: 0.25 },
+  closet: { open: [0.3, 0.95], ang: 1.4, back: 0.3, side: 0.34, lean: [0.9, 1.4], fwd: 0.0, kneel: 0.1, stoop: 0.15, bow: 0.15, tilt: 0.45 },
+  bed: { down: 0.9, back: 0.3, kneel: 0.38, stoop: 0.75, bow: 0.45, roll: 0.9, nod: 0.0, sweep: 0.38, pawOut: 0.12 },
+};
+/** which kind of check a hiding spot gets */
+export const spotKind = (spot) => (spot.under ? 'bed' : spot.kind || (spot.id === 'linen' ? 'closet' : 'wardrobe'));
+
+/**
+ * Where a paw plants on a door, in world space: { at (the contact point on the panel's face toward
+ * `from`), n (the panel's normal, toward `from`) }. `door` is a Door (hinge, rotation, width, thick).
+ */
+export function doorContact(door, from, floorY = 0, out = { at: new THREE.Vector3(), n: new THREE.Vector3() }) {
+  const r = door.rotation, sAlong = door.width - DOOR_IN;
+  const ux = Math.cos(r), uz = -Math.sin(r);
+  out.n.set(-uz, 0, ux);
+  const px = door.hinge.x + ux * sAlong, pz = door.hinge.y + uz * sAlong;
+  if (out.n.x * (from.x - px) + out.n.z * (from.z - pz) < 0) out.n.negate();
+  out.at.set(px, floorY + DOOR_Y, pz).addScaledVector(out.n, door.thick / 2);
+  return out;
+}
 
 export async function loadHushModel(url = 'models/hush.glb') {
   const gltf = await new GLTFLoader().loadAsync(url);
@@ -51,11 +82,227 @@ export async function loadHushModel(url = 'models/hush.glb') {
     paw.add(t);
     return t;
   });
+  // each paw's rest frame (bones rest unrotated, so these are model axes): the needles point along the
+  // forearm (fingers), the pads face forward (palm); and how far the paw (needles included) reaches
+  // out on the palm side of its bone, measured from the mesh, so a planted palm touches and no more
+  const skinMeshes = [];
+  gltf.scene.traverse((o) => { if (o.isSkinnedMesh) skinMeshes.push(o); });
+  const pawFrame = [0, 1].map((i) => {
+    const paw = bone('paw' + i);
+    const finger = paw.position.clone().normalize(); // the paw bone sits at the end of the forearm
+    const palm = new THREE.Vector3(0, 0, 1).addScaledVector(finger, -finger.z).normalize();
+    const rest = new THREE.Vector3();
+    paw.updateWorldMatrix(true, false);
+    gltf.scene.updateWorldMatrix(true, true);
+    const sceneInv = gltf.scene.matrixWorld.clone().invert();
+    rest.setFromMatrixPosition(paw.matrixWorld).applyMatrix4(sceneInv);
+    let reach = 0.08, along = 0;
+    const v = new THREE.Vector3();
+    for (const sm of skinMeshes) {
+      const bi = sm.skeleton.bones.indexOf(paw), pos = sm.geometry.attributes.position, si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight;
+      if (bi < 0) continue;
+      for (let k = 0; k < pos.count; k++) {
+        let w = 0;
+        for (let j = 0; j < 4; j++) if (si.getComponent(k, j) === bi) w += sw.getComponent(k, j);
+        if (w < 0.95) continue; // (only what moves rigidly with the paw: blended skin near the wrist lags when it bends)
+        v.fromBufferAttribute(pos, k).applyMatrix4(sm.matrixWorld).applyMatrix4(sceneInv).sub(rest);
+        const dp = v.dot(palm);
+        if (dp > reach) { reach = dp; along = v.dot(finger); }
+      }
+    }
+    // the skin the paw moves at all (for the exact contact while planted, below)
+    const verts = [];
+    for (const sm of skinMeshes) {
+      const bi = sm.skeleton.bones.indexOf(paw), si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight;
+      if (bi < 0) continue;
+      for (let k = 0; k < si.count; k++) {
+        let w = 0;
+        for (let j = 0; j < 4; j++) if (si.getComponent(k, j) === bi) w += sw.getComponent(k, j);
+        if (w > 0.15) verts.push(sm, k);
+      }
+    }
+    return { finger, palm, reach, along, verts };
+  });
+  const skeletons = [...new Set(skinMeshes.map((sm) => sm.skeleton))];
+  // each foot's skin (moved by the knee bone, below the shin), to keep the posed foot out of the floor
+  const footVerts = [0, 1].map((i) => {
+    const kb = gltf.scene.getObjectByName('knee' + i), out = [];
+    if (!kb) return out;
+    kb.updateWorldMatrix(true, false);
+    const ky = new THREE.Vector3().setFromMatrixPosition(kb.matrixWorld).y, v = new THREE.Vector3();
+    for (const sm of skinMeshes) {
+      const bi = sm.skeleton.bones.indexOf(kb), si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight, pos = sm.geometry.attributes.position;
+      if (bi < 0) continue;
+      for (let k = 0; k < si.count; k++) {
+        let w = 0;
+        for (let j = 0; j < 4; j++) if (si.getComponent(k, j) === bi) w += sw.getComponent(k, j);
+        if (w > 0.5 && v.fromBufferAttribute(pos, k).applyMatrix4(sm.matrixWorld).y < ky - 0.2) out.push(sm, k);
+      }
+    }
+    return out;
+  });
   const legs = [bone('leg0'), bone('leg1')], arms = [0, 1].map((i) => ({ shoulder: bone('shoulder' + i), elbow: bone('elbow' + i), paw: bone('paw' + i) }));
   const earR = bone('earR');
   const v = new THREE.Vector3(), pole = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const torso = bone('torso'), contact = { at: new THREE.Vector3(), n: new THREE.Vector3() };
+  const _q0 = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
+  const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _wq = new THREE.Quaternion(), _pq = new THREE.Quaternion();
+  const _f = new THREE.Vector3(), _p = new THREE.Vector3(), _x = new THREE.Vector3(), _t = new THREE.Vector3(), _side = new THREE.Vector3();
+  // plant paw i flat on a surface: two-bone IK puts the wrist where the palm meets it, the paw turned
+  // so its palm faces the surface (at: a point on it, n: its normal, toward him) and its needles point
+  // along `fingers` (world); blended in by w (0..1). Returns the weight actually used.
+  const planted = [0, 0]; // this frame's plant weight per arm
+  const _g2 = new THREE.Vector3();
+  const plantPaw = (i, at, n, fingers, w, elbowOut = 0.7, elbowBack = 0) => {
+    const A = arms[i], F = pawFrame[i], chain = [A.shoulder, A.elbow, A.paw];
+    chain.forEach((b, k) => _q0[k].copy(b.quaternion));
+    root.updateWorldMatrix(true, true);
+    _side.set(i === 0 ? -1 : 1, 0, 0).applyQuaternion(root.getWorldQuaternion(_wq));
+    _p.copy(n).negate();
+    _f.copy(fingers).addScaledVector(_p, -fingers.dot(_p)).normalize();
+    _mA.makeBasis(_f, _p, _x.crossVectors(_f, _p));
+    _mB.makeBasis(F.finger, F.palm, _t.crossVectors(F.finger, F.palm));
+    const pawWorldQ = new THREE.Quaternion().setFromRotationMatrix(_mA.multiply(_mB.transpose()));
+    // the wrist: back off the surface by the paw's reach on the palm side, and down by where that is
+    const wrist = _t.copy(at).addScaledVector(n, F.reach).addScaledVector(_f, -F.along);
+    // out of reach (a door swinging away from it), the paw lets go and the arm drops back
+    const sh = A.shoulder.getWorldPosition(pole), len = A.elbow.position.length() + A.paw.position.length();
+    w *= THREE.MathUtils.smoothstep(len * 1.06 - sh.distanceTo(wrist), 0, len * 0.1);
+    m.lastPlant = { stretch: sh.distanceTo(wrist) / len, w }; // (for checks: 1 = arm straight)
+    if (w <= 0) return 0;
+    pole.addScaledVector(_side, elbowOut).add(new THREE.Vector3(0, -0.5, 0)); // the elbow out and down
+    if (elbowBack) pole.addScaledVector(_g2.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_wq)), -elbowBack);
+    // solve, then measure the posed skin against the surface (the skin round the wrist bends with both
+    // bones, so the rest-pose measure is only a first guess) and correct the wrist: flat on, not in
+    for (let it = 0; it < 3; it++) {
+      solveTwoBone(A.shoulder, A.elbow, A.paw, wrist, pole);
+      A.paw.parent.getWorldQuaternion(_pq);
+      A.paw.quaternion.copy(_pq.invert().multiply(pawWorldQ));
+      A.paw.updateWorldMatrix(false, true);
+      if (it === 2) break;
+      for (const sk of skeletons) sk.update();
+      let near = Infinity;
+      for (let k = 0; k < F.verts.length; k += 2) {
+        const sm = F.verts[k];
+        sm.getVertexPosition(F.verts[k + 1], _x).applyMatrix4(sm.matrixWorld);
+        near = Math.min(near, _x.sub(at).dot(n));
+      }
+      if (Math.abs(near) < 0.002) break;
+      wrist.addScaledVector(n, -near);
+    }
+    if (w < 1) chain.forEach((b, k) => b.quaternion.copy(_q0[k].slerp(b.quaternion.clone(), w)));
+    A.paw.updateWorldMatrix(false, true);
+    planted[i] = w;
+    return w;
+  };
+  const _up = new THREE.Vector3(0, 1, 0), _fing = new THREE.Vector3();
+  // a door: flat on the panel near its free edge, pads upright (a touch out to his side)
+  const plantDoor = (i, door, w) => {
+    root.updateWorldMatrix(true, true);
+    const me = root.getWorldPosition(new THREE.Vector3());
+    doorContact(door, me, me.y, contact);
+    _side.set(i === 0 ? -1 : 1, 0, 0).applyQuaternion(root.getWorldQuaternion(_wq));
+    _fing.copy(_up).addScaledVector(_side, 0.3);
+    return plantPaw(i, contact.at, contact.n, _fing, w);
+  };
+
+  // ---- checking a hiding spot (pose.spot, from MrHush's 'check' state or the viewer): a short
+  // sequence per kind, its targets taken from the spot's own geometry (spotFrame: where the furniture
+  // stands and which way it faces). It also says how far the wardrobe doors are open (m.spotDoors), for
+  // whoever draws them.
+  const sc = { c: new THREE.Vector3(), r: new THREE.Vector3(), f: new THREE.Vector3(), floor: 0 };
+  const local = (x, y, z, out = new THREE.Vector3()) => out.copy(sc.c).addScaledVector(sc.r, x).addScaledVector(sc.f, z).setY(sc.floor + y);
+  const ss = (a, b, t) => THREE.MathUtils.smoothstep(t, a, b);
+  const spotDoors = [0, 0], scene = gltf.scene;
+  const bones = { hips: bone('hips'), neck: bone('neck'), head: bone('head') };
+  const _a = new THREE.Vector3(), _n = new THREE.Vector3(), _g = new THREE.Vector3();
+  // a wardrobe door's grip point (on its face, near the free edge) and outward normal, open by ang
+  const doorGrip = (s, ang, y, out, nOut) => {
+    const u = new THREE.Vector3().addScaledVector(sc.r, -s * Math.cos(ang)).addScaledVector(sc.f, Math.sin(ang));
+    nOut.copy(sc.r).multiplyScalar(s * Math.sin(ang)).addScaledVector(sc.f, Math.cos(ang));
+    // (hinged on its middle line, SPOT.T thick: the grip is on its outer face)
+    local(s * SPOT.W / 2, y, SPOT.D / 2 - SPOT.T / 2, out).addScaledVector(u, SPOT.W / 2 - 0.1).addScaledVector(nOut, SPOT.T / 2);
+    return out;
+  };
+  const spotPose = (sp) => {
+    const t = sp.t, dur = sp.dur, k = sp.kind;
+    sc.c.set(sp.x, 0, sp.z);
+    sc.r.set(Math.cos(sp.face), 0, -Math.sin(sp.face));
+    sc.f.set(Math.sin(sp.face), 0, Math.cos(sp.face));
+    sc.floor = root.getWorldPosition(v).y;
+    const inW = ss(0, 0.35, t) * (1 - ss(dur - 0.4, dur, t)); // in at the start, out at the end
+    // which of his arms is on the spot's +x side (he faces it, so his right is its left)
+    root.updateWorldMatrix(true, true);
+    _side.set(1, 0, 0).applyQuaternion(root.getWorldQuaternion(_wq));
+    const armPlus = _side.dot(sc.r) > 0 ? 1 : 0;
+    const P = SPOT[k];
+    if (k === 'wardrobe' || k === 'closet') {
+      // doors: opened over [P.open], held, shut again over the last 0.5 s
+      // he takes his head out first (over 0.4 s), then shuts them over the last 0.45 s
+      const shut = ss(dur - 0.5, dur - 0.05, t);
+      const open = ss(P.open[0], P.open[1], t) * (1 - shut) * P.ang;
+      const lean = ss(P.lean[0], P.lean[1], t) * (1 - ss(dur - 0.95, dur - 0.55, t));
+      // he steps back out of the doors' swing as he starts to open them, and only steps in again once
+      // they are shut
+      const back = P.back * ss(P.open[0] - 0.3, P.open[0] + 0.3, t) * (1 - ss(dur - 0.12, dur, t)) - lean * P.fwd;
+      scene.position.z -= back;
+      bones.hips.position.y -= lean * P.kneel; // (the knees bend: leg IK below)
+      torso.rotation.x += lean * P.stoop;
+      bones.neck.rotation.x += lean * P.bow;
+      bones.head.rotation.z += lean * P.tilt;
+      if (k === 'wardrobe') {
+        spotDoors[0] = spotDoors[1] = open;
+        for (const s of [-1, 1]) {
+          const i = s > 0 ? armPlus : 1 - armPlus;
+          doorGrip(s, open, 1.1, _a, _n);
+          plantPaw(i, _a, _n, _up, inW); // (holds on while it shuts them again)
+        }
+      } else {
+        // the linen closet: one door, opened with the paw on that side, which lets go and reaches in to
+        // rummage, then comes out and shuts it; the other paw leans flat on the shut door. His head
+        // stays out, tilted toward the gap, sniffing.
+        const s = 1, i = armPlus;
+        spotDoors[0] = 0; spotDoors[1] = open;
+        // a side-step toward the shut half, so his reaching shoulder lines up with the open one
+        scene.position.x += (armPlus ? -1 : 1) * P.side * ss(P.open[0] - 0.3, P.open[0] + 0.3, t) * (1 - ss(dur - 0.12, dur, t));
+        const inside = ss(P.lean[0], P.lean[1], t) * (1 - ss(dur - 1.0, dur - 0.6, t));
+        doorGrip(s, open, 1.1, _a, _n);
+        local(0.2 + Math.sin(t * 3.1) * 0.1, 1.2 + Math.sin(t * 4.3) * 0.06, -0.02 + Math.cos(t * 3.1) * 0.1, _g);
+        // from the door's outer face round its free edge (not through it), then in
+        const edge = _g2.copy(_a).addScaledVector(_n, 0.12).add(_x.copy(sc.r).multiplyScalar(-s * 0.05)).addScaledVector(sc.f, 0.12);
+        if (inside < 0.5) _a.lerp(edge, inside * 2); else _a.copy(edge).lerp(_g, inside * 2 - 1);
+        _n.lerp(_up, inside).normalize();
+        _fing.copy(_up).lerp(_x.copy(sc.f).negate(), inside).normalize();
+        plantPaw(i, _a, _n, _fing, inW, 0.5 - 0.45 * inside); // (elbow in, reaching inside)
+        local(-0.28, 1.2, SPOT.D / 2, _g);
+        plantPaw(1 - i, _g, sc.f, _up, inW * ss(P.open[0], P.open[1], t));
+        bones.head.rotation.y += (i === 0 ? -1 : 1) * 0.35 * lean; // a look toward the gap
+      }
+    } else if (k === 'bed') {
+      // kneels (the knees bend by the leg IK below), gets his head down sideways to the floor to look
+      // under, one paw flat on the floor raking its needles through the gap, the other on the footboard
+      const down = ss(0, P.down, t) * (1 - ss(dur - 0.6, dur, t));
+      scene.position.z -= P.back * down;
+      bones.hips.position.y -= P.kneel * down;
+      torso.rotation.x += P.stoop * down;
+      bones.neck.rotation.x += P.bow * down;
+      bones.head.rotation.z += P.roll * down;
+      bones.head.rotation.x += P.nod * down;
+      const sweep = Math.sin((t - P.down) * 2.4) * P.sweep;
+      const iSweep = armPlus, iRest = 1 - armPlus;
+      local(sweep, 0, SPOT.L / 2 + P.pawOut, _a);
+      _fing.copy(sc.f).negate();
+      plantPaw(iSweep, _a, _up, _fing, down * inW, 0.5, 0.6); // (the elbow back toward him, clear of the footboard)
+      local(-0.98, 0, SPOT.L / 2 + 0.12, _g); // the other paw flat on the floor by the bed's corner
+      plantPaw(iRest, _g, _up, _fing, down * inW, 0.6);
+    }
+  };
+
   // after animateHush: this model's own touches, then keep feet on and paws above the floor
   const after = () => {
+    scene.position.set(0, 0, 0);
+    planted[0] = planted[1] = 0;
+    spotDoors[0] = spotDoors[1] = 0;
     // the torn ear already hangs as low as it goes: it only swings up and out from there (the build
     // checks it clear of the skull from -0.06 to +0.4)
     earR.rotation.z = THREE.MathUtils.clamp((earR.rotation.z + 0.45) * 0.5, -0.05, 0.4);
@@ -66,9 +313,19 @@ export async function loadHushModel(url = 'models/hush.glb') {
       legs[i].rotation.y = 0;
       arms[i].shoulder.rotation.y = 0;
       arms[i].elbow.rotation.y = 0; arms[i].elbow.rotation.z = 0;
+      arms[i].paw.rotation.y = 0;
       arms[i].elbow.rotation.x -= 0.25;          // the arms hang and swing bent
       arms[i].shoulder.rotation.z -= side * 0.08; // (the model's arms rest angled out; bring them in a little)
     }
+    // a door being pushed (MrHush.openDoors in the game, the viewer's demo): lean in, plant the paw
+    const dp = m.pose.doorPaw;
+    if (dp && dp.w > 0) {
+      const side = dp.arm === 0 ? -1 : 1;
+      torso.rotation.x += DOOR_LEAN * dp.w;
+      torso.rotation.y += side * DOOR_TWIST * dp.w;
+      plantDoor(dp.arm, dp.door, dp.w);
+    }
+    if (m.pose.spot) spotPose(m.pose.spot);
     root.updateWorldMatrix(true, true);
     const floor = root.getWorldPosition(v).y;
     fwd.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
@@ -80,11 +337,41 @@ export async function loadHushModel(url = 'models/hush.glb') {
           f.y = floor + FOOT_H;
           knees[i].getWorldPosition(pole).addScaledVector(fwd, 1);
           solveTwoBone(legs[i], knees[i], feet[i], f, pole);
+          // the bent knee tips the foot (no ankle): lift it until its lowest point just meets the floor
+          for (let it = 0; it < 2; it++) {
+            for (const sk of skeletons) sk.update();
+            let low = Infinity;
+            const FV = footVerts[i];
+            for (let k = 0; k < FV.length; k += 2) low = Math.min(low, FV[k].getVertexPosition(FV[k + 1], _x).applyMatrix4(FV[k].matrixWorld).y);
+            if (low >= floor - 0.003) break;
+            f.y += floor - low;
+            knees[i].getWorldPosition(pole).addScaledVector(fwd, 1);
+            solveTwoBone(legs[i], knees[i], feet[i], f, pole);
+          }
         }
       }
-      // arms: a paw that would go through the floor stops on it, the elbow bending out and back
+      // arms: a paw that would go through the floor stops on it, the elbow bending out and back. A paw
+      // letting go of the floor (partly planted) is measured by its skin, as the plant does
+      if (planted[i] > 0 && planted[i] < 0.999) {
+        for (let it = 0; it < 2; it++) {
+          for (const sk of skeletons) sk.update();
+          let low = Infinity;
+          const PV = pawFrame[i].verts;
+          for (let k = 0; k < PV.length; k += 2) low = Math.min(low, PV[k].getVertexPosition(PV[k + 1], _x).applyMatrix4(PV[k].matrixWorld).y);
+          if (low >= floor - 0.003) break;
+          const paw = arms[i].paw.getWorldPosition(new THREE.Vector3());
+          paw.y += floor - low;
+          arms[i].elbow.getWorldPosition(pole).addScaledVector(fwd, -1).add(new THREE.Vector3((i === 0 ? -1 : 1) * 0.5, 0, 0));
+          const q = arms[i].paw.getWorldQuaternion(new THREE.Quaternion());
+          solveTwoBone(arms[i].shoulder, arms[i].elbow, arms[i].paw, paw, pole);
+          arms[i].paw.parent.getWorldQuaternion(_pq);
+          arms[i].paw.quaternion.copy(_pq.invert().multiply(q)); // (keeps its orientation)
+          arms[i].paw.updateWorldMatrix(false, true);
+        }
+        continue;
+      }
       const t = tips[i].getWorldPosition(new THREE.Vector3());
-      if (t.y < floor + TIP_H) {
+      if (planted[i] < 0.999 && t.y < floor + TIP_H) { // (a paw only partly planted, letting go, too)
         const paw = arms[i].paw.getWorldPosition(new THREE.Vector3());
         paw.y += floor + TIP_H - t.y;
         arms[i].elbow.getWorldPosition(pole).addScaledVector(fwd, -1).add(new THREE.Vector3((i === 0 ? -1 : 1) * 0.5, 0, 0));
@@ -92,11 +379,12 @@ export async function loadHushModel(url = 'models/hush.glb') {
       }
     }
   };
-  return {
-    after, knees, feet,
+  const m = {
+    after, knees, feet, pawFrame, spotDoors,
     root, hips: bone('hips'), torso: bone('torso'), neck: bone('neck'), head: bone('head'), jaw: bone('jaw'), earR,
     legs, arms,
     eyes: [], glints: [], tufts: [], mats,
-    pose: { walk: 0, speed: 0, listen: 0, hunch: 0, sit: 0, grab: 0, jaw: 0, stagger: 0, look: 0, reach: 0, turn: 0, sniff: 0, stir: 0, squeeze: 0 },
+    pose: { walk: 0, speed: 0, listen: 0, hunch: 0, sit: 0, grab: 0, jaw: 0, stagger: 0, look: 0, reach: 0, turn: 0, sniff: 0, stir: 0, squeeze: 0, doorPaw: null, spot: null },
   };
+  return m;
 }

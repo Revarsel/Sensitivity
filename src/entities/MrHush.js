@@ -173,7 +173,7 @@ export class MrHush {
       if (this.state === 'check' && this.checking === hid) return; // already on his way
       this.checking = hid;
       this.checkPhase = 0;
-      this.goTo(hid.out.x, hid.out.z, 'check');
+      this.goTo(hid.hushAt.x, hid.hushAt.z, 'check');
       return;
     }
 
@@ -341,7 +341,7 @@ export class MrHush {
           const spot = this.pickHideToCheck();
           if (spot) {
             this.checking = spot;
-            this.goTo(spot.out.x, spot.out.z, 'check');
+            this.goTo(spot.hushAt.x, spot.hushAt.z, 'check');
           } else this.giveUp();
         }
         break;
@@ -356,12 +356,14 @@ export class MrHush {
             // he heard you get in here: he takes longer over it (hold your breath longer)
             this.checkDur = this.heardEnter && this.heardEnter.spot === spot && g.time - this.heardEnter.t < 25 ? HEARD_CHECK : CHECK_TIME;
             g.audio.play('door_creak_fast', { pos: { x: spot.x, y: 1, z: spot.z }, gain: 0.9 });
-            g.sound({ x: spot.out.x, z: spot.out.z, radius: 3.5, source: 'hush', color: PULSE.HUSH, strength: 0.9 });
+            g.sound({ x: spot.hushAt.x, z: spot.hushAt.z, radius: 3.5, source: 'hush', color: PULSE.HUSH, strength: 0.9 });
             g.emit('hushCheck', spot);
           }
         } else {
           this.timer += dt;
-          P.reach = Math.min(1, P.reach + dt * 2.5);
+          if (!this.m.after) P.reach = Math.min(1, P.reach + dt * 2.5); // (the old model's check pose)
+          // (the Blender model plays a sequence for this kind of spot, from its geometry: HushGltf.js)
+          P.spot = { kind: spot.under ? 'bed' : spot.id === 'linen' ? 'closet' : 'wardrobe', x: spot.x, z: spot.z, face: spot.face, t: this.timer, dur: this.checkDur || CHECK_TIME };
           // face the hiding spot
           this.turnToward(spot.x, spot.z, dt, 6);
           if (g.player.hidden === spot && this.timer > 0.5 && !g.player.breathHeld) this.breathFail = true;
@@ -378,7 +380,7 @@ export class MrHush {
             this.clearedAt[spot.id] = g.time;
             // keep searching others, a little less likely each time
             const next = Math.random() < 0.45 ? this.pickHideToCheck(spot) : null;
-            if (next) { this.checking = next; this.goTo(next.out.x, next.out.z, 'check'); }
+            if (next) { this.checking = next; this.goTo(next.hushAt.x, next.hushAt.z, 'check'); }
             else { this.giveUp(); }
           }
         }
@@ -434,6 +436,7 @@ export class MrHush {
     P.speed += (moveSpeed - P.speed) * Math.min(1, dt * 6);
     P.hunch += (((this.state === 'hunt' ? 1 : 0) + (this.nearDoorway() ? 0.9 : 0)) - P.hunch) * Math.min(1, dt * 4);
     if (this.state !== 'check') P.reach = Math.max(0, P.reach - dt * 3);
+    if (this.state !== 'check' || !this.checkPhase) P.spot = null;
     const lt = Math.max(-1.1, Math.min(1.1, Math.atan2(Math.sin(this.lookTarget), Math.cos(this.lookTarget))));
     this.alert = Math.max(0, (this.alert || 0) - dt * 2.5);
     P.look += (lt - P.look) * Math.min(1, dt * (3 + this.alert * 12));
@@ -534,8 +537,9 @@ export class MrHush {
         if (this.doorStop) { this.doorWait = d; S.arm = DOOR_PUSH * Math.min(1, Math.max(0, (S.t - (S.wait - 0.45)) / 0.45)); }
       } else if (d.angle < DOOR_PASS && d.target > d.angle) { this.doorWait = d; S.arm = DOOR_PUSH; } // pushing: wait until he fits
       else this.doorStop = null;
-      if (this.doorStop) { const r = [0, 0]; r[S.armI] = S.arm; P.reachArm = r; return; }
-      P.reachArm = null; // done pushing (the arm springs back down)
+      // (doorPaw: the Blender model plants that paw flat on the panel and leans in; HushGltf.js)
+      if (this.doorStop) { const r = [0, 0]; r[S.armI] = S.arm; P.reachArm = r; P.doorPaw = { door: d, arm: S.armI, w: S.arm / DOOR_PUSH }; return; }
+      P.reachArm = null; P.doorPaw = null; // done pushing (the arm springs back down)
     }
     for (const d of g.house.doors) {
       if (!d.hushCanOpen || !this.doorIds.includes(d.id)) continue;
@@ -698,7 +702,7 @@ export class MrHush {
     this.disturbances = [];
     this.hideMemory = {};
     this.clearedAt = {}; // spot id -> time he last found it empty
-    this.doorIds = []; this.doorWait = null; this.doorStop = null; this.silent = false;
+    this.doorIds = []; this.doorWait = null; this.doorStop = null; this.silent = false; this.m.pose.doorPaw = null; this.m.pose.spot = null;
     this.heardEnter = null;
     this.checkPhase = 0;
     this.awareness = 0;

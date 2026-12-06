@@ -17,8 +17,9 @@ import { createMaterials } from '../world/Materials.js';
 import { buildGroup } from '../world/Builder.js';
 import * as P from '../world/props.js';
 import { createHushModel, animateHush } from '../entities/HushModel.js';
-import { loadHushModel } from '../entities/HushGltf.js';
+import { loadHushModel, SPOT } from '../entities/HushGltf.js';
 import { Thimble } from '../entities/Thimble.js';
+import { Door } from '../world/Door.js';
 import { AudioEngine } from '../audio/Audio.js';
 import { VOLUME_SCALE } from '../core/Settings.js';
 
@@ -89,8 +90,11 @@ const HUSH_ANIMS = {
   listen: { label: 'Listening', pose: { listen: 1 }, drive: (t, p) => { p.look = Math.sin(t * 0.6) * 0.6; } },
   sniff: { label: 'Sniffing', drive: (t, p) => { if (Math.floor(t * 0.8) !== Math.floor((t - 1 / 60) * 0.8)) p.sniff = 1; } },
   doorway: { label: 'Squeezing through a doorway', gait: 'walk', pose: { squeeze: 1, hunch: 0.9 } },
-  push: { label: 'Pushing a door open', pose: { reach: 0 }, drive: (t, p) => { p.reachArm = [0.45 * (0.5 + 0.5 * Math.sin(t * 1.4)), 0]; } },
-  reach: { label: 'Reaching (checking a hiding spot)', pose: { reach: 1, hunch: 0.4 } },
+  push: { label: 'Pushing a door open', pose: { reach: 0 }, door: true },
+  reach: { label: 'Reaching (old, any spot)', pose: { reach: 1, hunch: 0.4 } },
+  checkWardrobe: { label: 'Checking the wardrobe', pose: { listen: 0.3 }, spot: 'wardrobe' },
+  checkCloset: { label: 'Checking the linen closet', pose: { listen: 0.3 }, spot: 'closet' },
+  checkBed: { label: 'Checking under the bed', pose: { listen: 0.3 }, spot: 'bed' },
   grab: { label: 'Grabbing you', pose: { grab: 1, jaw: 0.6 } },
   scare: { label: 'Jumpscare (jaw open, thrashing)', pose: { grab: 1, jaw: 1, thrash: 1 } },
   stunned: { label: 'Stunned', pose: { stagger: 1 } },
@@ -119,7 +123,12 @@ class HushActor {
     for (const k of Object.keys(target)) p[k] = (p[k] ?? 0) + (target[k] - (p[k] ?? 0)) * Math.min(1, dt * 4);
     p.speed = (p.speed ?? 0) + (speed - (p.speed ?? 0)) * Math.min(1, dt * 6);
     p.reachArm = null;
+    p.doorPaw = null;
     if (A.drive) A.drive(this.t, p);
+    p.spot = null;
+    const lead = this === newHush || !newHush || !newHush.m.root.visible; // one prop: the Blender model's when shown
+    if (A.door && lead) pushDemo(this, dt);
+    if (A.spot) spotDemo(this, A.spot, lead);
     p.sniff = Math.max(0, (p.sniff || 0) - dt * 1.4);
     if (this.override) Object.assign(p, this.override);
     const moved = p.speed * dt;
@@ -139,7 +148,79 @@ class HushActor {
     }
     animateHush(this.m, dt, this.t, this.phase);
     if (this.m.after) this.m.after(dt);
+    if (A.spot && this.m.spotDoors && spotProps.wardDoors[A.spot]) for (const s of [0, 1]) spotProps.wardDoors[A.spot][s].rotation.y = (s ? 1 : -1) * this.m.spotDoors[s];
   }
+}
+
+// Pushing a door: a real house door (Door.js) DOOR_AT m in front of him, closed across his way, its
+// latch side on his right. The cycle is the game's (MrHush.openDoors): he waits at the door, the paw
+// comes up to the panel over the last 0.45 s (pose.doorPaw, as the game sets it), then shoves: the
+// door swings open at the casual speed (2.6 rad/s) and the paw rides it until it is out of reach.
+// Then it swings shut again and he goes again.
+const DOOR_AT = 1.25, PUSH_CYCLE = 5.5, PUSH_AT = 1.6;
+const demoDoor = new Door(M, { id: 'demo', name: 'Demo door', hx: -0.46, hz: DOOR_AT, baseRot: 0, openSign: -1 });
+demoDoor.fixedSign = true;
+demoDoor.group.visible = false;
+scene.add(demoDoor.group);
+function pushDemo(a, dt) {
+  const d = demoDoor, c = a.t % PUSH_CYCLE, n = Math.floor(a.t / PUSH_CYCLE), p = a.m.pose;
+  d.group.visible = true;
+  d.hinge.set(a.pos.x - 0.46, a.pos.z + DOOR_AT);
+  d.group.position.set(d.hinge.x, 0, d.hinge.y);
+  if (a.pushN !== n) { a.pushN = n; d.angle = 0; d.target = 0; d.moving = false; d._apply(); a.sniffed = a.shoved = a.shut = false; }
+  if (c > 0.3 && !a.sniffed) { a.sniffed = true; p.sniff = 0.5; }
+  if (c >= PUSH_AT && !a.shoved) { a.shoved = true; d.setTarget(true, 2.6); }
+  if (c >= PUSH_CYCLE - 1.6 && !a.shut) { a.shut = true; d.setTarget(false, 1.2); }
+  d.update(dt);
+  // the game's arm ramp: up over the last 0.45 s of the wait, held while it swings, down when done
+  const w = c < PUSH_AT ? Math.min(1, Math.max(0, (c - (PUSH_AT - 0.45)) / 0.45)) : d.angle < 0.95 && c < PUSH_CYCLE - 1.6 ? 1 : 0;
+  if (w > 0) { p.reachArm = [0, 0.45 * w]; p.doorPaw = { door: d, arm: 1, w }; }
+}
+
+// Checking hiding spots: stand-ins for the house's furniture at the game's distances (he stops at the
+// spot's `hushAt`, 1.05 m from a wardrobe's centre, 1.55 m from the bed's), facing him. The wardrobe is
+// props.js's size with real hinged doors (the house's are fixed, part of one mesh): their angles come
+// from the model (m.spotDoors). The bed is the house's own. The cycle runs the game's check (2.6 s, as
+// MrHush sets pose.spot), then a pause.
+const SPOT_DIST = { wardrobe: 1.05, closet: 1.05, bed: 1.55 }, CHECK_DUR = 2.6, CHECK_CYCLE = 4.2;
+const spotProps = { group: {}, wardDoors: {} };
+for (const kind of ['wardrobe', 'closet']) {
+  const { W, D } = SPOT, h = 2.05;
+  const g = buildGroup((b) => {
+    b.box(M.darkWood, -W / 2, 0.08, -D / 2, -W / 2 + 0.03, h, D / 2 - 0.04);
+    b.box(M.darkWood, W / 2 - 0.03, 0.08, -D / 2, W / 2, h, D / 2 - 0.04);
+    b.box(M.darkWood, -W / 2, 0.08, -D / 2, W / 2, h, -D / 2 + 0.03);
+    b.box(M.darkWood, -W / 2 - 0.02, h, -D / 2 - 0.02, W / 2 + 0.02, h + 0.08, D / 2 + 0.02);
+    b.box(M.darkWood, -W / 2, 0, -D / 2 + 0.02, W / 2, 0.1, D / 2);
+  });
+  spotProps.wardDoors[kind] = [-1, 1].map((sx) => {
+    const pivot = new THREE.Group();
+    pivot.position.set(sx * W / 2, 0, D / 2 - 0.02);
+    pivot.add(buildGroup((b) => {
+      const x0 = sx < 0 ? 0.01 : -W / 2 + 0.01, x1 = sx < 0 ? W / 2 - 0.01 : -0.01;
+      b.box(M.wood, x0, 0.12, -0.02, x1, h, 0.02);
+      for (let i = 0; i < 22; i++) b.boxC(M.wood, (x0 + x1) / 2, 0.26 + i * 0.078, 0.025, W / 2 - 0.14, 0.05, 0.012, -0.6, 0, 0);
+      b.cyl(M.brass, sx < 0 ? W / 2 - 0.05 : -W / 2 + 0.05, 1.05, 0.035, 0.012, 0.012, 0.03, 8, Math.PI / 2);
+    }));
+    g.add(pivot);
+    return pivot;
+  });
+  spotProps.group[kind] = g;
+}
+spotProps.group.bed = buildGroup((b) => P.bed(b, M, 1.5, 2.05, { blanket: M.fabricGreen }));
+for (const g of Object.values(spotProps.group)) { g.visible = false; scene.add(g); }
+const hideSpotProps = () => { for (const g of Object.values(spotProps.group)) g.visible = false; };
+function spotDemo(a, kind, lead) {
+  const c = a.t % CHECK_CYCLE, p = a.m.pose, g = spotProps.group[kind];
+  if (lead) {
+    g.visible = true;
+    g.position.set(a.pos.x, 0, a.pos.z + SPOT_DIST[kind]);
+    g.rotation.y = Math.PI; // its front (the bed's foot) toward him
+  }
+  const on = c < CHECK_DUR;
+  p.reach = on && !a.m.after ? Math.min(1, c * 2.5) : 0; // (the old model's whole check pose, as the game sets it)
+  if (on) p.spot = { kind, x: a.pos.x, z: a.pos.z + SPOT_DIST[kind], face: Math.PI, t: c, dur: CHECK_DUR };
+  if (kind === 'closet' && on && Math.floor(c * 1.3) !== Math.floor((c - 1 / 30) * 1.3)) p.sniff = 0.6;
 }
 
 // Thimble: the real class, with a stand-in for the parts of the game it touches
@@ -234,6 +315,8 @@ const ready = loadHushModel('models/hush.glb').then((m) => {
 
 function applyTab() {
   const t = view.tab;
+  demoDoor.group.visible = false;
+  hideSpotProps();
   oldHush.m.root.visible = t === 'current' || t === 'compare';
   if (newHush) newHush.m.root.visible = t === 'blender' || t === 'compare';
   thimble.visible = t === 'thimble';
@@ -386,7 +469,8 @@ window.__viewer = {
   ready, view, actors, pulses, clap, jumpscare,
   step: (sec, fps = 30) => { for (let i = 0; i < Math.round(sec * fps); i++) step(1 / fps); },
   set: (o) => { Object.assign(view, o); applyTab(); },
-  anim: (name) => { for (const a of [oldHush, newHush, thimble]) if (a && (HUSH_ANIMS[name] && a !== thimble || THIMBLE_ANIMS[name] && a === thimble)) a.anim = name; renderPanel(); },
+  anim: (name) => { for (const a of [oldHush, newHush, thimble]) if (a && (HUSH_ANIMS[name] && a !== thimble || THIMBLE_ANIMS[name] && a === thimble)) a.anim = name; demoDoor.group.visible = false; hideSpotProps(); renderPanel(); },
+  demoDoor,
   camera, controls,
 };
 
