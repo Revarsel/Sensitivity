@@ -268,7 +268,7 @@ class ThimbleActor {
       th.ph = (th.ph || 0) + dt * 0.6;
       this.rocker.rotation.x = Math.sin(this.t * (2.2 + this.agit * 4.5)) * (0.03 + this.agit * 0.1);
       th.tilt = 0.28 + Math.sin(this.t * 0.8) * 0.15;
-      th.seatPose(); // (the game's: the Blender doll's hands on the armrests)
+      th.seatPose(dt); // (the game's: the seated clip, the Blender doll's hands on the armrests)
     } else {
       if (d.parent !== scene) scene.attach(d);
       d.rotation.set(0, 0, 0);
@@ -298,7 +298,7 @@ class ThimbleActor {
         d.position.set(ox, 0.9, 0.3);
         th.ph = (th.ph || 0) + dt * 34;
         th.tilt = 0.3 + Math.sin(this.t * 23) * 0.2;
-        th.pose(0, th.ph, 1);
+        th.clingPose(1); // (the game's kill: the cling clip)
       }
     }
     th.key.rotation.z -= dt * (0.3 + this.agit * 3.2) * (this.anim === 'frozen' ? 0 : 1);

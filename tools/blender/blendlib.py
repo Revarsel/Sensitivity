@@ -416,3 +416,46 @@ def fix_four_face_edges(bm):
                 nf.material_index, nf.smooth = mat, smooth
             fixed += 1
     return fixed
+
+
+def add_clips(rig, rest, path):
+    """Keyframe the animation clips in the JSON file at `path` onto the armature `rig`, one Blender action
+    per clip (kept with a fake user, so the glTF export writes each as its own animation).
+    rest: bone name -> its rest offset from its parent (game coordinates), to turn the file's positions
+    (the bone's position in its parent's space, as three.js has it) into pose locations.
+    The file's rotations are Euler XYZ in three.js's order (matrix Rx Ry Rz), which is Blender's 'ZYX';
+    the bones rest pointing up with no roll, so their own axes are the game's axes. Returns errors."""
+    import json
+    from mathutils import Euler
+    data = json.load(open(path))
+    fps = data.get('fps', 30)
+    scene.render.fps = fps
+    errors = []
+    rig.animation_data_create()
+    for name, clip in data['clips'].items():
+        act = bpy.data.actions.new(name)
+        act.use_fake_user = True
+        rig.animation_data.action = act
+        for bname, ch in clip['bones'].items():
+            pb = rig.pose.bones.get(bname)
+            if pb is None:
+                errors.append('clip %s: no bone %s' % (name, bname))
+                continue
+            pb.rotation_mode = 'QUATERNION'
+            prev = None
+            for t, e in ch.get('rot', []):
+                q = Euler(e, 'ZYX').to_quaternion()
+                if prev is not None and prev.dot(q) < 0:
+                    q.negate()  # (the short way round)
+                prev = q
+                pb.rotation_quaternion = q
+                pb.keyframe_insert('rotation_quaternion', frame=t * fps)
+            for t, p in ch.get('pos', []):
+                pb.location = Vector(p) - rest[bname]
+                pb.keyframe_insert('location', frame=t * fps)
+        # back to rest between clips
+        for pb in rig.pose.bones:
+            pb.rotation_quaternion = (1, 0, 0, 0)
+            pb.location = (0, 0, 0)
+    rig.animation_data.action = None
+    return errors

@@ -526,9 +526,21 @@ mod = doll.modifiers.new('rig', 'ARMATURE')
 mod.object = rig
 mod.use_deform_preserve_volume = True
 
+# ---------------------------------------------------------------- animation clips (anims/thimble.json)
+REST = {n: (AT[n] - AT[p]) if p else Vector(AT[n]) for n, p, _ in BONES}
+clip_errors = L.add_clips(rig, REST, os.path.join(HERE, 'anims', 'thimble.json'))
+if clip_errors:
+    print('CLIPS FAILED:\n  ' + '\n  '.join(clip_errors))
+    sys.exit(1)
+print('clips:', ', '.join(a.name for a in bpy.data.actions))
+# the .blend, to edit the clips in Blender (then: python tools/blender/anim_io.py export thimble)
+os.makedirs(os.path.join(HERE, 'out'), exist_ok=True)
+bpy.ops.wm.save_as_mainfile(filepath=os.path.join(HERE, 'out', 'thimble.blend'))
+
 os.makedirs(os.path.dirname(OUT), exist_ok=True)
 bpy.ops.export_scene.gltf(
-    filepath=OUT, export_format='GLB', export_skins=True, export_animations=False, export_morph=False,
+    filepath=OUT, export_format='GLB', export_skins=True, export_animations=True, export_animation_mode='ACTIONS', export_force_sampling=True,
+    export_optimize_animation_size=False, export_morph=False,
     export_apply=False, export_yup=True, export_texcoords=True, export_normals=True, export_materials='EXPORT',
 )
 print('wrote', os.path.abspath(OUT), os.path.getsize(OUT), 'bytes')

@@ -271,6 +271,19 @@ export class Thimble {
     this.mats = Object.entries(m.mats).filter(([n]) => n !== 'eye' && n !== 'hole').map(([, v]) => v);
     this.eyeMat = m.eyeMat; this.holeMat = m.holeMat; this.mouthIn = m.mats.mouthIn;
     this.blender = true;
+    // his set pieces are clips keyframed in Blender (tools/blender/anims/thimble.json): seated, climb
+    // (scrubbed by progress), cling. One plays at a time, at a time we set (clipPose); the code layers
+    // (head turn, tilt, hands and feet on things, the crawl) go on top.
+    this.mixer = new THREE.AnimationMixer(m.root);
+    this.actions = {};
+    for (const c of m.clips) {
+      const a = this.mixer.clipAction(c);
+      if (c.name === 'climb') { a.setLoop(THREE.LoopOnce, 1); a.clampWhenFinished = true; }
+      a.play();
+      a.enabled = false;
+      this.actions[c.name] = a;
+    }
+    this.seatT = 0;
     this.rig = createThimbleRig(m, this.doll, m.meshes);
     this.rigMode = null;
     this.seatPose();
@@ -418,7 +431,7 @@ export class Thimble {
   // put him where progress u says, in the matching pose
   place(dt) {
     const u = this.u, L = this.pathLen, g = this.g;
-    if (u <= 0) { if (this.doll.parent !== this.rocker) this.toChair(); this.seatPose(); return; }
+    if (u <= 0) { if (this.doll.parent !== this.rocker) this.toChair(); this.seatPose(dt); return; }
     if (this.doll.parent !== g.scene) g.scene.attach(this.doll);
     const climbK = Math.min(1, (u * L) / CLIMB);
     this.doll.scale.setScalar(1 + GROW * this.a);
@@ -450,13 +463,46 @@ export class Thimble {
   }
 
   // ---------------------------------------------------------------- the modes (game and model viewer)
-  // In his chair. The Blender doll rests his hands on the armrests.
-  seatPose() {
-    this.pose(0, this.ph || 0);
-    if (!this.rig) return;
+  // The Blender doll: his pose from clip `name` at `time` s (looped clips wrap; the climb is clamped).
+  // Nothing advances on its own: whoever calls sets the time, so not calling (watched) freezes him.
+  clipPose(name, time) {
+    const a = this.actions[name], d = a.getClip().duration;
+    for (const [n, x] of Object.entries(this.actions)) x.enabled = n === name;
+    a.time = a.loop === THREE.LoopOnce ? Math.min(Math.max(time, 0), d - 1e-4) : ((time % d) + d) % d;
+    for (const arm of this.arms) arm.hd.rotation.set(0, 0, 0); // (the wrists are the IK's)
+    this.mixer.update(0);
+  }
+  // code layers on any clip: his head turned toward you and its crooked tilt
+  headLayer(c = 0) {
+    this.neck.rotation.y += this.headYaw * (1 - c);
+    this.neck.rotation.z = this.tilt;
+  }
+
+  // In his chair (dt: how far the seated clip moves on). The Blender doll rests his hands on the armrests.
+  seatPose(dt = 0) {
+    if (!this.blender) { this.pose(0, this.ph || 0); return; }
+    this.seatT += dt;
+    this.clipPose('seated', this.seatT);
+    this.headLayer();
     this.rigMode = 'seat';
     this.rig.frame();
     this.armrestHands(1);
+  }
+
+  // On your face (the kill), e: 0 still crawling → 1 clinging (the leap blends over).
+  clingPose(e) {
+    if (!this.blender) { this.pose(1 - e, this.ph, e); return; }
+    let saved = null;
+    if (e < 1) {
+      this.pose(1, this.ph);
+      saved = this.clipBones().map((b) => b.quaternion.clone());
+    }
+    this.clipPose('cling', this.ph / 34);
+    if (saved) this.clipBones().forEach((b, i) => b.quaternion.copy(saved[i].slerp(b.quaternion.clone(), e)));
+    this.headLayer(e);
+  }
+  clipBones() {
+    return [this.torso, this.neck, ...this.arms.flatMap((a) => [a.sh, a.el]), ...this.legs.flatMap((l) => [l.hp, l.kn])];
   }
 
   armrestHands(w) {
@@ -491,8 +537,17 @@ export class Thimble {
     const cyaw = new THREE.Euler().setFromQuaternion(ry, 'YXZ').y;
     const dy = Math.atan2(Math.sin(lyaw - cyaw), Math.cos(lyaw - cyaw));
     d.rotation.set(0, cyaw + dy * kd, 0);
-    // the body: upright on the seat, a little forward as he lowers himself, bent over as his hands go
-    // down, then flat on all fours
+    // the body: the climb clip, scrubbed by progress (the Blender doll); the procedural doll below
+    if (this.blender) {
+      this.clipPose('climb', k * this.actions.climb.getClip().duration);
+      this.headLayer();
+    } else this.climbFK(k, kd, ka, kb, kc, sb, sc2, lift);
+    if (!this.rig) return;
+    this.climbContacts(k, kb, kc, sc, ry, rk, C, kd);
+  }
+
+  // (the procedural doll's climb poses: also what the climb clip was first sampled from)
+  climbFK(k, kd, ka, kb, kc, sb, sc2, lift) {
     this.pose(kd, this.ph || 0);
     const T = this.torso;
     T.position.y = lift;
@@ -506,9 +561,11 @@ export class Thimble {
       if (k < 0.8) { l.hp.rotation.set(hx, 0, l.s * 0.04); l.kn.rotation.set(kx, 0, 0); }
     }
     for (const a of this.arms) { a.sh.rotation.set(-0.2, 0, a.s * 0.15); a.el.rotation.set(-0.3, 0, 0); }
-    if (!this.rig) return;
-    // the Blender doll: hands and feet on the chair and the floor
-    const R = this.rig;
+  }
+
+  // the Blender doll climbing: hands and feet on the chair and the floor (IK on top of the clip)
+  climbContacts(k, kb, kc, sc, ry, rk, C, kd) {
+    const V = THREE.Vector3, R = this.rig;
     this.rigMode = 'climb';
     R.frame();
     const up = new V(0, 1, 0).applyQuaternion(ry), fw = new V(0, 0, 1).applyQuaternion(ry);
@@ -669,7 +726,7 @@ export class Thimble {
     this.doll.rotateZ(Math.sin(t * 9) * 0.25 * e);
     this.doll.scale.setScalar(sc);
     this.headYaw = 0;
-    this.pose(1 - e, this.ph, e);
+    this.clingPose(e);
     this.applyGlow(0.22 + 0.3 * e, 0.6 + 0.4 * Math.abs(Math.sin(t * 17)));
     this.key.rotation.z -= dt * 14;
     this.updateListeners(dt, 6);

@@ -37,6 +37,7 @@ export async function loadThimbleModel(spec, url = 'models/thimble.glb') {
     legs: [0, 1].map((i) => ({ hp: bone('hp' + i), kn: bone('kn' + i), s: i ? 1 : -1 })),
     listeners: [bone('earBelly'), bone('earCheek')],
     mats, eyeMat: mats.eye, holeMat: mats.hole,
+    clips: gltf.animations, // (the clips keyframed from tools/blender/anims/thimble.json)
     meshes: (() => { const out = []; gltf.scene.traverse((o) => { if (o.isSkinnedMesh) out.push(o); }); return out; })(),
   };
 }
