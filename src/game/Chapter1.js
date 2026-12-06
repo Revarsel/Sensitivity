@@ -9,6 +9,10 @@ const K = (k, t) => `<span><kbd>${k}</kbd>${t}</span>`;
 
 const CELLAR = { x: 17.7, y: -0.8, z: 8.5 }; // below and behind the basement door
 
+// squeaky toys (rubber ducks): how many, how far from you and each other they land, and how long one stays
+// put after your sound has shown it to you (see updateToys)
+const TOY_COUNT = 4, TOY_FROM_YOU = 4, TOY_APART = 3, TOY_STAY = 4, TOY_STAY_MAX = 12;
+
 export class Chapter1 {
   constructor(game) {
     this.g = game;
@@ -173,10 +177,9 @@ export class Chapter1 {
       b.sphere(M.toyYellow, 0.04, 0.095, 0, 0.032, 1, 1, 1, 10);
       b.sphere(M.toyRed, 0.075, 0.09, 0, 0.014, 1.6, 0.5, 1, 8);
     });
-    for (const [x, z, r] of [[12.85, 5.95, 0.4], [11.9, 4.15, 2.2], [4.3, 10.45, -0.8], [8.6, 6.55, 1.3]]) {
-      const m = add(duck(), x, 0, z, r);
-      this.toys.push({ mesh: m, x, z, cool: 0 });
-    }
+    // they're scattered over the floor at each start, and move once your sound has shown you one
+    // (scatterToys, updateToys)
+    for (let i = 0; i < TOY_COUNT; i++) this.toys.push({ mesh: add(duck(), 0, 0, -50), x: 0, z: -50, cool: 0, seenAt: null });
 
     // ---- throwables
     const T = g.throwables;
@@ -256,7 +259,7 @@ export class Chapter1 {
     g.hush.wakeable = true;
     g.hush.hearMul = 1.25;
     this.setShutters(0);
-    for (const toy of this.toys) toy.cool = 0;
+    this.toysPlaced = false; // (scattered on the first update, once you're in place)
 
     // doors to defaults
     const setDoor = (d, angle, locked) => { d.angle = angle; d.target = angle; d.moving = false; d._apply(); d.locked = locked; H.field.setDoorClosed(d.id, d.isClosed); g.nav.setDoorBlocked(d.id, locked && !d.hushOnly); };
@@ -461,6 +464,54 @@ export class Chapter1 {
   }
 
   // ------------------------------------------------------------------ per-frame
+  // ------------------------------------------------------------------ squeaky toys
+  // A free bit of floor for a duck: in the house, off the walls, doorways and furniture (the nav grid's
+  // free cells, which keep clear of both), at least TOY_FROM_YOU m from you and TOY_APART from the others.
+  pickToySpot(skip) {
+    const g = this.g, nav = g.nav, f = g.house.field, H = g.house, pl = g.player.pos;
+    for (let tries = 0; tries < 500; tries++) {
+      const i = Math.floor(Math.random() * f.N);
+      if (nav.blocked(i) || f.wall[i] || f.door[i] >= 0) continue;
+      const [cx, cz] = nav.center(i % f.W, (i / f.W) | 0);
+      const x = cx + (Math.random() - 0.5) * 0.15, z = cz + (Math.random() - 0.5) * 0.15;
+      if (!H.roomAt(x, z) || Math.hypot(x - pl.x, z - pl.z) < TOY_FROM_YOU) continue;
+      if (this.toys.some((t) => t !== skip && Math.hypot(t.x - x, t.z - z) < TOY_APART)) continue;
+      if (H.colliders.some((c) => x > c.minX - 0.15 && x < c.maxX + 0.15 && z > c.minZ - 0.15 && z < c.maxZ + 0.15)) continue;
+      return [x, z];
+    }
+    return null;
+  }
+
+  placeToy(toy) {
+    const at = this.pickToySpot(toy);
+    if (!at) return;
+    [toy.x, toy.z] = at;
+    toy.mesh.position.set(toy.x, 0, toy.z);
+    toy.mesh.rotation.y = Math.random() * Math.PI * 2;
+    toy.mesh.updateMatrixWorld(true);
+    toy.seenAt = null; toy.cool = 0;
+  }
+
+  // Once your sound (or something you threw) has lit a duck up, it is somewhere else by the time you
+  // come back: when no pulse lights it any more (at least TOY_STAY s after it was seen; at most
+  // TOY_STAY_MAX) and you're not right by it, it moves to another spot.
+  updateToys() {
+    const g = this.g, pl = g.player.pos;
+    if (!this.toysPlaced) {
+      this.toysPlaced = true;
+      for (const toy of this.toys) { toy.x = toy.z = -50; }
+      for (const toy of this.toys) this.placeToy(toy);
+    }
+    for (const toy of this.toys) {
+      const lit = g.pulses.sweptOver(toy.x, 0.05, toy.z);
+      if (toy.seenAt === null) {
+        if (lit && ['player', 'object'].includes(g.pulses.lastSweptSrc)) toy.seenAt = this.t;
+      } else if (this.t - toy.seenAt > TOY_STAY && (!lit || this.t - toy.seenAt > TOY_STAY_MAX) && Math.hypot(toy.x - pl.x, toy.z - pl.z) > 3) {
+        this.placeToy(toy);
+      }
+    }
+  }
+
   // ------------------------------------------------------------------ drawers
   // The searchable drawers are separate meshes (House leaves their fronts out of the merged furniture)
   // that slide out while you hold interact, back in if you let go early, and stay open once searched.
@@ -576,6 +627,7 @@ export class Chapter1 {
     if (this.inv.has('batteries') && this.objective === 'return_room' && H.roomAt(pl.pos.x, pl.pos.z)?.name === 'June’s room') this.setObjective('monitor');
 
     // squeaky toys
+    this.updateToys();
     for (const toy of this.toys) {
       toy.cool -= dt;
       const d = Math.hypot(toy.x - pl.pos.x, toy.z - pl.pos.z);
