@@ -12,6 +12,7 @@ const smooth = (a, b, x) => THREE.MathUtils.smoothstep(x, a, b);
 const lerp = THREE.MathUtils.lerp;
 const _v = new THREE.Vector3(), _w = new THREE.Vector3(), _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion();
 const UP = new THREE.Vector3(0, 1, 0);
+const CLEAR = 0.005; // a hand's clearance over a surface (its fingers curl a little toward it)
 
 // the crawl: the gait advances with the distance he actually moves (so his hands and knees never slide,
 // and stop when he does). Diagonal pairs swing together. Neutral contacts in his own space (unscaled).
@@ -33,11 +34,12 @@ export const CRAWL = {
  */
 export function createThimbleRig(parts, doll, meshes) {
   const { arms, legs } = parts;
-  // each hand's rest frame (bones rest unrotated: model axes): fingers along the forearm, palm forward;
+  // each hand's rest frame (bones rest unrotated: model axes): fingers along the forearm, palm back;
   // and how far the hand reaches out on its palm and back sides, measured from the mesh
   const hands = arms.map((a) => {
     const finger = a.hd.position.clone().normalize();
-    const palm = new THREE.Vector3(0, 0, 1).addScaledVector(finger, -finger.z).normalize();
+    // (his palms face back at rest, toward his body: the front of the hand is its back)
+    const palm = new THREE.Vector3(0, 0, -1).addScaledVector(finger, finger.z).normalize();
     a.hd.updateWorldMatrix(true, false);
     const inv = doll.matrixWorld.clone().invert(), rest = new THREE.Vector3().setFromMatrixPosition(a.hd.matrixWorld).applyMatrix4(inv);
     let reach = 0.006, along = 0.03, back = 0.006, backAlong = 0.03;
@@ -82,7 +84,7 @@ export function createThimbleRig(parts, doll, meshes) {
     let fNow = lockQ ? H.finger.clone().applyQuaternion(lockQ) : _f.clone(), handQ = null;
     const wrist = new THREE.Vector3();
     for (let it = 0; it < 3; it++) {
-      wrist.copy(at).addScaledVector(n, H.reach * s).addScaledVector(fNow, -H.along * s);
+      wrist.copy(at).addScaledVector(n, (H.reach + CLEAR) * s).addScaledVector(fNow, -H.along * s);
       solveTwoBone(A.sh, A.el, A.hd, wrist, pole);
       // the hand: the least turn from the forearm that lays the palm on it, then a little twist toward fingers
       A.hd.parent.getWorldQuaternion(_q);
@@ -96,7 +98,7 @@ export function createThimbleRig(parts, doll, meshes) {
     }
     // a last pass: the wrist from the hand's final orientation, then the hand set to it (so where it is
     // and how it lies agree: else the first frame of a landing jumps)
-    wrist.copy(at).addScaledVector(n, H.reach * s).addScaledVector(fNow, -H.along * s);
+    wrist.copy(at).addScaledVector(n, (H.reach + CLEAR) * s).addScaledVector(fNow, -H.along * s);
     solveTwoBone(A.sh, A.el, A.hd, wrist, pole);
     A.hd.parent.getWorldQuaternion(_q);
     A.hd.quaternion.copy(_q.invert().multiply(handQ));
