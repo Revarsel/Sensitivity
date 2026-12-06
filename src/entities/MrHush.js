@@ -689,8 +689,8 @@ export class MrHush {
     const r = this.root;
     r.position.set(this.x, 0, this.z);
     r.rotation.y = this.heading;
-    animateHush(this.m, dt, this.g.time, this.phase);
-    if (this.m.after) this.m.after(dt); // (the Blender model: its own touches, IK, door paw, spot checks, sleep)
+    if (this.m.animate) this.m.animate(dt, this.g.time, this.phase); // (the Blender model: clips and code layers)
+    else animateHush(this.m, dt, this.g.time, this.phase); // (the Blender model: its own touches, IK, door paw, spot checks, sleep)
     // the wardrobe doors: where his paws put them while he checks one, otherwise shut (eased, so a
     // check cut short swings them to rather than snapping)
     for (const s of this.g.house.hideSpots) {

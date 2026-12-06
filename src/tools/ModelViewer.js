@@ -147,8 +147,8 @@ class HushActor {
       const hunting = p.speed > 2.5;
       pulses.emit({ x: this.pos.x, y: 0.05, z: this.pos.z, radius: hunting ? 6.5 : 4.2, strength: hunting ? 1 : 0.8, color: PULSE.HUSH, speed: 9, euclid: true });
     }
-    animateHush(this.m, dt, this.t, this.phase);
-    if (this.m.after) this.m.after(dt);
+    if (this.m.animate) this.m.animate(dt, this.t, this.phase); // (the game's: clips and code layers)
+    else animateHush(this.m, dt, this.t, this.phase);
     if (A.spot && this.m.spotDoors && spotProps.wardDoors[A.spot]) for (const s of [0, 1]) spotProps.wardDoors[A.spot][s].rotation.y = (s ? 1 : -1) * this.m.spotDoors[s];
   }
 }

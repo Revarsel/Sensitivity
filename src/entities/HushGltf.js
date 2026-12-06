@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { revealMaterial, PAT } from '../render/RevealMaterial.js';
 import { solveTwoBone } from './IK.js';
+import { animateHush } from './HushModel.js';
 
 // Mr. Hush built in Blender (tools/blender/hush.py -> public/models/hush.glb), loaded into the same
 // shape as createHushModel() returns, so animateHush() drives it unchanged: the skeleton has the
@@ -38,6 +39,14 @@ export const SLEEP = {
   POSE: { torsoX: -0.14, torsoY: 0.04, torsoZ: 0.1, neckX: 0.55, headX: 0.12, headY: 0.22, headZ: 0.62, jaw: 0.07 },
   TICK: [2.2, 5.5], TICK_AMP: 0.14,
 };
+// his set pieces as clips (tools/blender/anims/hush.json), each blended over the code's base pose by its
+// pose channel: [clip, weight from the pose]. The base (animateHush) is computed with these channels at
+// 0; looking toward sounds (pose.look), twitches, the ear, the jaw and all the IK stay code, on top.
+export const CLIP_WEIGHTS = [
+  ['asleep', (p) => p.sit || 0], ['stir', (p) => (p.sit || 0) * (p.stir || 0)], ['listen', (p) => p.listen || 0],
+  ['grab', (p) => p.grab || 0], ['thrash', (p) => p.thrash || 0], ['stunned', (p) => p.stagger || 0],
+];
+const CLIP_CHANNELS = ['sit', 'stir', 'listen', 'grab', 'thrash', 'stagger', 'look'];
 /** which kind of check a hiding spot gets */
 export const spotKind = (spot) => (spot.under ? 'bed' : spot.kind || (spot.id === 'linen' ? 'closet' : 'wardrobe'));
 
@@ -324,6 +333,31 @@ export async function loadHushModel(url = 'models/hush.glb') {
   };
 
   // after animateHush: this model's own touches, then keep feet on and paws above the floor
+  // ---- the clips: each track evaluated straight from its keyframes (no mixer: a clip only moves the
+  // bones it has, the rest keep the code's pose)
+  const clips = {};
+  for (const c of gltf.animations || []) {
+    const tracks = [];
+    for (const t of c.tracks) {
+      const [node, prop] = t.name.split('.');
+      const b = gltf.scene.getObjectByName(node);
+      if (b && (prop === 'quaternion' || prop === 'position')) tracks.push({ b, prop, it: t.createInterpolant(), n: prop === 'quaternion' ? 4 : 3 });
+    }
+    clips[c.name] = { duration: c.duration, tracks };
+  }
+  const _cq = new THREE.Quaternion(), _cv = new THREE.Vector3();
+  const applyClip = (name, time, w) => {
+    const C = clips[name];
+    if (!C || w <= 0) return;
+    const t = ((time % C.duration) + C.duration) % C.duration;
+    for (const k of C.tracks) {
+      const r = k.it.evaluate(t);
+      if (k.prop === 'quaternion') k.b.quaternion.slerp(_cq.set(r[0], r[1], r[2], r[3]), Math.min(1, w));
+      else k.b.position.lerp(_cv.set(r[0], r[1], r[2]), Math.min(1, w));
+    }
+  };
+  const clipsOn = () => !m.sampling && Object.keys(clips).length > 0;
+
   // ---- asleep (see SLEEP)
   const sleepTick = { t: 1.5, cur: {}, target: {} };
   const TICK_JOINTS = ['headX', 'headY', 'headZ', 'neckX', 'jaw', 'paw0', 'paw1', 'paw0', 'paw1'];
@@ -340,17 +374,26 @@ export async function loadHushModel(url = 'models/hush.glb') {
       const c = T.cur[j] || 0, g = T.target[j] || 0;
       T.cur[j] = c + (g - c) * Math.min(1, dt * 45); // snap, no ease-out
     }
-    const tk = (j) => (T.cur[j] || 0) * sw;
+    const tk = (j) => (m.sampling ? 0 : T.cur[j] || 0) * sw;
     const L = THREE.MathUtils.lerp;
-    // held still at a slumped pose (no breathing, no sway)
-    torso.rotation.x = L(torso.rotation.x, P.torsoX, sw);
-    torso.rotation.y = L(torso.rotation.y, P.torsoY, sw);
-    torso.rotation.z = L(torso.rotation.z, P.torsoZ, sw);
-    bones.neck.rotation.x = L(bones.neck.rotation.x, P.neckX, sw) + tk('neckX');
-    bones.head.rotation.x = L(bones.head.rotation.x, P.headX, sw) + tk('headX');
-    bones.head.rotation.y = L(bones.head.rotation.y, P.headY, sw) + tk('headY');
-    bones.head.rotation.z = L(bones.head.rotation.z, P.headZ, sw) + tk('headZ');
-    jaw.rotation.x = L(jaw.rotation.x, P.jaw, sw) + tk('jaw');
+    // held still at a slumped pose (no breathing, no sway): the asleep clip's pose (this is what it was
+    // first sampled from, and the fallback without clips)
+    if (!clipsOn()) {
+      torso.rotation.x = L(torso.rotation.x, P.torsoX, sw);
+      torso.rotation.y = L(torso.rotation.y, P.torsoY, sw);
+      torso.rotation.z = L(torso.rotation.z, P.torsoZ, sw);
+      bones.neck.rotation.x = L(bones.neck.rotation.x, P.neckX, sw);
+      bones.head.rotation.x = L(bones.head.rotation.x, P.headX, sw);
+      bones.head.rotation.y = L(bones.head.rotation.y, P.headY, sw);
+      bones.head.rotation.z = L(bones.head.rotation.z, P.headZ, sw);
+      jaw.rotation.x = L(jaw.rotation.x, P.jaw, sw);
+    }
+    if (m.sampling) return;
+    bones.neck.rotation.x += tk('neckX');
+    bones.head.rotation.x += tk('headX');
+    bones.head.rotation.y += tk('headY');
+    bones.head.rotation.z += tk('headZ');
+    jaw.rotation.x += tk('jaw');
     root.updateWorldMatrix(true, true);
     _fw.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_wq));
     // his right (the -x side): flat on the armrest near its front, the forearm along it, elbow back
@@ -366,7 +409,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
     arms[1].paw.rotation.x += tk('paw1');
   };
 
-  const after = (dt = 1 / 60) => {
+  const after = (dt = 1 / 60, time = 0) => {
     scene.position.set(0, 0, 0);
     planted[0] = planted[1] = 0;
     spotDoors[0] = spotDoors[1] = 0;
@@ -384,6 +427,12 @@ export async function loadHushModel(url = 'models/hush.glb') {
       arms[i].elbow.rotation.x -= 0.25;          // the arms hang and swing bent
       arms[i].shoulder.rotation.z -= side * 0.08; // (the model's arms rest angled out; bring them in a little)
     }
+    // the set-piece clips over the base, then the code layers (looking toward sounds, then the IK)
+    if (clipsOn()) {
+      for (const [name, wf] of CLIP_WEIGHTS) applyClip(name, time, wf(m.pose));
+      bones.head.rotation.y += m.pose.look || 0;
+      if (m.clipOnly) return; // (for checks: the clips alone, no code layers)
+    }
     // a door being pushed (MrHush.openDoors in the game, the viewer's demo): lean in, plant the paw
     const dp = m.pose.doorPaw;
     if (dp && dp.w > 0) {
@@ -395,6 +444,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
     if (m.pose.spot) spotPose(m.pose.spot);
     const sw = (m.pose.sit || 0) * (1 - (m.pose.stir || 0));
     if (sw > 0.01) sleepPose(sw, dt);
+    if (m.sampling) return; // (sampling the code's pose for a clip: no IK)
     root.updateWorldMatrix(true, true);
     const floor = root.getWorldPosition(v).y;
     fwd.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
@@ -448,8 +498,18 @@ export async function loadHushModel(url = 'models/hush.glb') {
       }
     }
   };
+  // one frame: the code's base pose (set-piece channels at 0), then the clips and code layers (after)
+  const animate = (dt, time, phase) => {
+    const P = m.pose;
+    if (!clipsOn()) { animateHush(m, dt, time, phase); after(dt, time); return; }
+    const keep = {};
+    for (const k of CLIP_CHANNELS) { keep[k] = P[k]; P[k] = 0; }
+    animateHush(m, dt, time, phase);
+    Object.assign(P, keep);
+    after(dt, time);
+  };
   const m = {
-    after, knees, feet, pawFrame, spotDoors,
+    after, animate, clips, knees, feet, pawFrame, spotDoors,
     root, hips: bone('hips'), torso: bone('torso'), neck: bone('neck'), head: bone('head'), jaw, earR,
     legs, arms,
     eyes: [], glints: [], tufts: [], mats,
