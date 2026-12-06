@@ -26,6 +26,16 @@ export const SPOT = {
   closet: { open: [0.3, 0.95], ang: 1.4, back: 0.3, side: 0.34, lean: [0.9, 1.4], fwd: 0.0, kneel: 0.1, stoop: 0.15, bow: 0.15, tilt: 0.45 },
   bed: { down: 0.9, back: 0.3, kneel: 0.38, stoop: 0.75, bow: 0.45, roll: 0.9, nod: 0.0, sweep: 0.38, pawOut: 0.12 },
 };
+// asleep in his armchair (pose.sit, less as pose.stir rises): "robotic", stiff and still. One forearm
+// along an armrest, the paw flat on it near the front (ARM: the house's stretched armchair, props.js
+// armchair scaled 1.6 x 1.45, relative to where he sits); the other paw on his lap (on his thigh, LAP).
+// The breathing and idle sway of animateHush are held at a fixed slumped pose (POSE), the head lolled;
+// every TICK s one joint snaps (in about 0.05 s) by up to TICK_AMP rad and holds, or snaps back.
+export const SLEEP = {
+  ARM: { x: 0.632, y: 0.71, z: 0.14 }, LAP: { x: 0.24, z: 0.12 },
+  POSE: { torsoX: -0.14, torsoY: 0.04, torsoZ: 0.1, neckX: 0.55, headX: 0.12, headY: 0.22, headZ: 0.62, jaw: 0.07 },
+  TICK: [2.2, 5.5], TICK_AMP: 0.14,
+};
 /** which kind of check a hiding spot gets */
 export const spotKind = (spot) => (spot.under ? 'bed' : spot.kind || (spot.id === 'linen' ? 'closet' : 'wardrobe'));
 
@@ -124,6 +134,20 @@ export async function loadHushModel(url = 'models/hush.glb') {
     return { finger, palm, reach, along, verts };
   });
   const skeletons = [...new Set(skinMeshes.map((sm) => sm.skeleton))];
+  // each thigh's skin (the leg bone's), to rest a paw on his lap
+  const thighVerts = [0, 1].map((i) => {
+    const lb = gltf.scene.getObjectByName('leg' + i), out = [];
+    for (const sm of skinMeshes) {
+      const bi = sm.skeleton.bones.indexOf(lb), si = sm.geometry.attributes.skinIndex, sw = sm.geometry.attributes.skinWeight;
+      if (bi < 0) continue;
+      for (let k = 0; k < si.count; k++) {
+        let w = 0;
+        for (let j = 0; j < 4; j++) if (si.getComponent(k, j) === bi) w += sw.getComponent(k, j);
+        if (w > 0.6) out.push(sm, k);
+      }
+    }
+    return out;
+  });
   // each foot's skin (moved by the knee bone, below the shin), to keep the posed foot out of the floor
   const footVerts = [0, 1].map((i) => {
     const kb = gltf.scene.getObjectByName('knee' + i), out = [];
@@ -144,6 +168,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
   const legs = [bone('leg0'), bone('leg1')], arms = [0, 1].map((i) => ({ shoulder: bone('shoulder' + i), elbow: bone('elbow' + i), paw: bone('paw' + i) }));
   const earR = bone('earR');
   const v = new THREE.Vector3(), pole = new THREE.Vector3(), fwd = new THREE.Vector3();
+  const jaw = bone('jaw');
   const torso = bone('torso'), contact = { at: new THREE.Vector3(), n: new THREE.Vector3() };
   const _q0 = [new THREE.Quaternion(), new THREE.Quaternion(), new THREE.Quaternion()];
   const _mA = new THREE.Matrix4(), _mB = new THREE.Matrix4(), _wq = new THREE.Quaternion(), _pq = new THREE.Quaternion();
@@ -299,7 +324,60 @@ export async function loadHushModel(url = 'models/hush.glb') {
   };
 
   // after animateHush: this model's own touches, then keep feet on and paws above the floor
-  const after = () => {
+  // ---- asleep (see SLEEP)
+  const sleepTick = { t: 1.5, cur: {}, target: {} };
+  const TICK_JOINTS = ['headX', 'headY', 'headZ', 'neckX', 'jaw', 'paw0', 'paw1', 'paw0', 'paw1'];
+  const _lap = new THREE.Vector3(), _fw = new THREE.Vector3();
+  const sleepPose = (sw, dt) => {
+    const P = SLEEP.POSE, T = sleepTick;
+    // a tick: one joint snaps to a new small angle and holds, or snaps back to where it was
+    if ((T.t -= dt) <= 0) {
+      T.t = SLEEP.TICK[0] + Math.random() * (SLEEP.TICK[1] - SLEEP.TICK[0]);
+      const j = TICK_JOINTS[Math.floor(Math.random() * TICK_JOINTS.length)];
+      T.target[j] = T.target[j] && Math.random() < 0.6 ? 0 : (Math.random() < 0.5 ? -1 : 1) * SLEEP.TICK_AMP * (0.5 + Math.random() * 0.5);
+    }
+    for (const j of TICK_JOINTS) {
+      const c = T.cur[j] || 0, g = T.target[j] || 0;
+      T.cur[j] = c + (g - c) * Math.min(1, dt * 45); // snap, no ease-out
+    }
+    const tk = (j) => (T.cur[j] || 0) * sw;
+    const L = THREE.MathUtils.lerp;
+    // held still at a slumped pose (no breathing, no sway)
+    torso.rotation.x = L(torso.rotation.x, P.torsoX, sw);
+    torso.rotation.y = L(torso.rotation.y, P.torsoY, sw);
+    torso.rotation.z = L(torso.rotation.z, P.torsoZ, sw);
+    bones.neck.rotation.x = L(bones.neck.rotation.x, P.neckX, sw) + tk('neckX');
+    bones.head.rotation.x = L(bones.head.rotation.x, P.headX, sw) + tk('headX');
+    bones.head.rotation.y = L(bones.head.rotation.y, P.headY, sw) + tk('headY');
+    bones.head.rotation.z = L(bones.head.rotation.z, P.headZ, sw) + tk('headZ');
+    jaw.rotation.x = L(jaw.rotation.x, P.jaw, sw) + tk('jaw');
+    root.updateWorldMatrix(true, true);
+    _fw.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(_wq));
+    // which arm goes on the armrest: his right (the -x side) rests on the armrest, the left on his lap
+    const iArm = 0, iLap = 1;
+    // the armrest: forearm along it (elbow back), the paw flat near its front
+    root.localToWorld(_a.set(-SLEEP.ARM.x, SLEEP.ARM.y, SLEEP.ARM.z));
+    plantPaw(iArm, _a, _up, _fw, sw, 0.15, 0.7);
+    // the lap: the top of the thigh under the paw, measured on the posed skin
+    for (const sk of skeletons) sk.update();
+    root.localToWorld(_lap.set(SLEEP.LAP.x, 0, SLEEP.LAP.z));
+    let top = -Infinity;
+    const TV = thighVerts[1];
+    for (let k = 0; k < TV.length; k += 2) {
+      TV[k].getVertexPosition(TV[k + 1], _x).applyMatrix4(TV[k].matrixWorld);
+      if (Math.hypot(_x.x - _lap.x, _x.z - _lap.z) < 0.12) top = Math.max(top, _x.y);
+    }
+    if (top > -Infinity) {
+      _lap.y = top;
+      _fing.copy(_fw).addScaledVector(_side.set(-1, 0, 0).applyQuaternion(_wq), 0.4);
+      plantPaw(iLap, _lap, _up, _fing, sw, 0.5, 0.3);
+    }
+    // the paws' own ticks (after the plant: the needles lift off and settle)
+    arms[0].paw.rotation.x += tk('paw0');
+    arms[1].paw.rotation.x += tk('paw1');
+  };
+
+  const after = (dt = 1 / 60) => {
     scene.position.set(0, 0, 0);
     planted[0] = planted[1] = 0;
     spotDoors[0] = spotDoors[1] = 0;
@@ -326,6 +404,8 @@ export async function loadHushModel(url = 'models/hush.glb') {
       plantDoor(dp.arm, dp.door, dp.w);
     }
     if (m.pose.spot) spotPose(m.pose.spot);
+    const sw = (m.pose.sit || 0) * (1 - (m.pose.stir || 0));
+    if (sw > 0.01) sleepPose(sw, dt);
     root.updateWorldMatrix(true, true);
     const floor = root.getWorldPosition(v).y;
     fwd.set(0, 0, 1).applyQuaternion(root.getWorldQuaternion(new THREE.Quaternion()));
@@ -381,7 +461,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
   };
   const m = {
     after, knees, feet, pawFrame, spotDoors,
-    root, hips: bone('hips'), torso: bone('torso'), neck: bone('neck'), head: bone('head'), jaw: bone('jaw'), earR,
+    root, hips: bone('hips'), torso: bone('torso'), neck: bone('neck'), head: bone('head'), jaw, earR,
     legs, arms,
     eyes: [], glints: [], tufts: [], mats,
     pose: { walk: 0, speed: 0, listen: 0, hunch: 0, sit: 0, grab: 0, jaw: 0, stagger: 0, look: 0, reach: 0, turn: 0, sniff: 0, stir: 0, squeeze: 0, doorPaw: null, spot: null },

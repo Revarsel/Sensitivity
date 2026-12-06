@@ -98,8 +98,8 @@ const HUSH_ANIMS = {
   grab: { label: 'Grabbing you', pose: { grab: 1, jaw: 0.6 } },
   scare: { label: 'Jumpscare (jaw open, thrashing)', pose: { grab: 1, jaw: 1, thrash: 1 } },
   stunned: { label: 'Stunned', pose: { stagger: 1 } },
-  asleep: { label: 'Asleep (sitting)', pose: { sit: 1 } },
-  stir: { label: 'Stirring in his sleep', pose: { sit: 1 }, drive: (t, p) => { p.stir = 0.5 + 0.5 * Math.sin(t * 0.7); } },
+  asleep: { label: 'Asleep (sitting)', pose: { sit: 1 }, chair: true },
+  stir: { label: 'Stirring in his sleep', pose: { sit: 1 }, chair: true, drive: (t, p) => { p.stir = 0.5 + 0.5 * Math.sin(t * 0.7); } },
 };
 const CHANNELS = ['speed', 'hunch', 'listen', 'look', 'sniff', 'reach', 'grab', 'jaw', 'thrash', 'stagger', 'sit', 'stir', 'squeeze', 'turn'];
 
@@ -129,6 +129,7 @@ class HushActor {
     const lead = this === newHush || !newHush || !newHush.m.root.visible; // one prop: the Blender model's when shown
     if (A.door && lead) pushDemo(this, dt);
     if (A.spot) spotDemo(this, A.spot, lead);
+    if (A.chair && lead) { hushChair.visible = true; hushChair.position.set(this.pos.x, 0, this.pos.z - 0.25); }
     p.sniff = Math.max(0, (p.sniff || 0) - dt * 1.4);
     if (this.override) Object.assign(p, this.override);
     const moved = p.speed * dt;
@@ -209,7 +210,11 @@ for (const kind of ['wardrobe', 'closet']) {
 }
 spotProps.group.bed = buildGroup((b) => P.bed(b, M, 1.5, 2.05, { blanket: M.fabricGreen }));
 for (const g of Object.values(spotProps.group)) { g.visible = false; scene.add(g); }
-const hideSpotProps = () => { for (const g of Object.values(spotProps.group)) g.visible = false; };
+// his armchair (the house's: props.js armchair stretched 1.6 x 1.45); he sits 0.25 m forward of its centre
+const hushChair = buildGroup((b) => P.armchair(b, M, undefined, { sx: 1.6, sz: 1.45 }));
+hushChair.visible = false;
+scene.add(hushChair);
+const hideSpotProps = () => { for (const g of Object.values(spotProps.group)) g.visible = false; hushChair.visible = false; };
 function spotDemo(a, kind, lead) {
   const c = a.t % CHECK_CYCLE, p = a.m.pose, g = spotProps.group[kind];
   if (lead) {
