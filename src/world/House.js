@@ -334,7 +334,7 @@ export class House {
     this.pendulum.position.set(0.32 + 0.12, 1.4, 6.0);
     this.root.add(this.pendulum);
     at(9.6, 5.27, 0, () => P.sideTable(b, M, 0.5, 0.32));
-    at(16.6, 6.0, Wd, () => P.wardrobe(b, M));
+    at(16.6, 6.0, Wd, () => P.wardrobe(b, M, { noDoors: true }));
     this.hideSpots.push({ id: 'linen', name: 'Linen closet', x: 16.6, z: 6.0, out: { x: 15.9, z: 6.0 }, hushAt: { x: 15.55, z: 6.0 }, face: Wd, eyeY: 1.5, uses: 0 });
     // photos along the hall
     const hallPhotos = [[2.0, M.photo1], [5.9, M.photo0], [10.9, M.photo2], [15.2, M.photo1]];
@@ -371,9 +371,24 @@ export class House {
     at(3.0, 1.12, 0, () => P.bed(b, M, 1.5, 2.05, { blanket: M.fabricGreen }));
     at(1.95, 0.3, 0, () => P.nightstand(b, M));
     at(4.05, 0.3, 0, () => P.nightstand(b, M, { noTopDrawer: true })); // key drawer is movable
-    at(0.38, 2.6, E, () => P.wardrobe(b, M));
+    at(0.38, 2.6, E, () => P.wardrobe(b, M, { noDoors: true }));
     this.hideSpots.push({ id: 'wardrobe', name: 'Wardrobe', x: 0.38, z: 2.6, out: { x: 1.1, z: 2.6 }, hushAt: { x: 1.43, z: 2.6 }, face: E, eyeY: 1.5, uses: 0 });
     this.hideSpots.push({ id: 'bed', name: 'Under the bed', x: 3.0, z: 1.5, out: { x: 3.0, z: 2.6 }, hushAt: { x: 3.0, z: 3.05 }, face: 0, eyeY: 0.2, uses: 0, under: true });
+    // the wardrobes' doors hang on real hinges (spot.doors: [left, right]); Mr. Hush opens them when he
+    // checks one (MrHush: from the model's m.spotDoors)
+    for (const spot of this.hideSpots) {
+      if (spot.under) continue;
+      const g = new THREE.Group();
+      g.position.set(spot.x, 0, spot.z);
+      g.rotation.y = spot.face;
+      spot.doors = [-1, 1].map((sx) => {
+        const pivot = buildGroup((db) => P.wardrobeDoor(db, M, sx));
+        pivot.position.set(sx * 0.55, 0, 0.28);
+        g.add(pivot);
+        return pivot;
+      });
+      this.root.add(g);
+    }
     at(1.6, 4.68, S, () => P.dresser(b, M, 1.3));
     b.at(1.6, 1.25, 5 - T / 2 - 0.006, S, () => P.mirror(b, M, 0.7, 0.85));
     at(5.4, 0.36, 0, () => P.sewingTable(b, M));

@@ -163,13 +163,14 @@ export function nightstand(b, M, opts = {}) {
   b.collider(-0.24, -0.21, 0.24, 0.21, 0.9);
 }
 
-export function wardrobe(b, M) {
+// opts.noDoors: leave the doors out (the house hangs real hinged ones: wardrobeDoor)
+export function wardrobe(b, M, opts = {}) {
   const w = 1.1, d = 0.6, h = 2.05;
   b.box(M.darkWood, -w / 2, 0.08, -d / 2, w / 2, h, d / 2 - 0.04);
   b.box(M.darkWood, -w / 2 - 0.02, h, -d / 2 - 0.02, w / 2 + 0.02, h + 0.08, d / 2 + 0.02);
   b.box(M.darkWood, -w / 2, 0, -d / 2 + 0.02, w / 2, 0.1, d / 2);
   // slatted doors
-  for (const s of [-1, 1]) {
+  for (const s of (opts.noDoors ? [] : [-1, 1])) {
     const cx = s * w / 4;
     b.box(M.wood, cx - w / 4 + 0.01, 0.12, d / 2 - 0.04, cx + w / 4 - 0.01, 0.2, d / 2);
     b.box(M.wood, cx - w / 4 + 0.01, h - 0.08, d / 2 - 0.04, cx + w / 4 - 0.01, h, d / 2);
@@ -182,6 +183,19 @@ export function wardrobe(b, M) {
     b.cyl(M.brass, s * 0.04, 1.05, d / 2 + 0.01, 0.012, 0.012, 0.03, 8, Math.PI / 2);
   }
   b.collider(-w / 2, -d / 2, w / 2, d / 2, h, 'hide');
+}
+
+// One slatted wardrobe door (sx -1: the left one, hinged at its left edge; +1 the right), built round
+// its hinge (the origin) so it can swing: hang it at (sx * 0.55, 0, 0.28) in the wardrobe's space.
+// Opening is rotation.y = sx * angle (outward).
+export function wardrobeDoor(b, M, sx) {
+  const w = 1.1, h = 2.05, x0 = sx < 0 ? 0.01 : -w / 2 + 0.01, x1 = sx < 0 ? w / 2 - 0.01 : -0.01, cx = (x0 + x1) / 2;
+  b.box(M.wood, x0, 0.12, -0.02, x1, 0.2, 0.02);
+  b.box(M.wood, x0, h - 0.08, -0.02, x1, h, 0.02);
+  b.box(M.wood, x0, 0.12, -0.02, x0 + 0.06, h, 0.02);
+  b.box(M.wood, x1 - 0.06, 0.12, -0.02, x1, h, 0.02);
+  for (let i = 0; i < 22; i++) b.boxC(M.wood, cx, 0.26 + i * 0.078, 0.0, w / 2 - 0.14, 0.05, 0.012, -0.6, 0, 0);
+  b.cyl(M.brass, sx < 0 ? x1 - 0.03 : x0 + 0.03, 1.05, 0.03, 0.012, 0.012, 0.03, 8, Math.PI / 2);
 }
 
 export function dresser(b, M, w = 1.3) {
