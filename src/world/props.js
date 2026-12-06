@@ -377,7 +377,13 @@ export function chair(b, M, tipped = false) {
 export function grandfatherClock(b, M) {
   const w = 0.5, d = 0.32;
   b.box(M.darkWood, -w / 2, 0, -d / 2, w / 2, 0.35, d / 2);
-  b.box(M.darkWood, -w / 2 + 0.05, 0.35, -d / 2 + 0.03, w / 2 - 0.05, 1.5, d / 2 - 0.03);
+  // the trunk, hollow behind the glass (a recess 5 cm deep framed on four sides) so the pendulum
+  // (a separate, swinging group: House 'clock' hook, PENDULUM_Z) shows through it
+  b.box(M.darkWood, -w / 2 + 0.05, 0.35, -d / 2 + 0.03, w / 2 - 0.05, 1.5, d / 2 - 0.08);
+  b.box(M.darkWood, -w / 2 + 0.05, 0.35, d / 2 - 0.08, -w / 2 + 0.1, 1.5, d / 2 - 0.03);
+  b.box(M.darkWood, w / 2 - 0.1, 0.35, d / 2 - 0.08, w / 2 - 0.05, 1.5, d / 2 - 0.03);
+  b.box(M.darkWood, -w / 2 + 0.1, 0.35, d / 2 - 0.08, w / 2 - 0.1, 0.5, d / 2 - 0.03);
+  b.box(M.darkWood, -w / 2 + 0.1, 1.38, d / 2 - 0.08, w / 2 - 0.1, 1.5, d / 2 - 0.03);
   b.box(M.windowGlass, -w / 2 + 0.1, 0.5, d / 2 - 0.035, w / 2 - 0.1, 1.38, d / 2 - 0.025);
   b.box(M.darkWood, -w / 2, 1.5, -d / 2, w / 2, 2.05, d / 2);
   b.box(M.darkWood, -w / 2 - 0.03, 2.05, -d / 2 - 0.02, w / 2 + 0.03, 2.12, d / 2 + 0.02);
@@ -391,8 +397,11 @@ export function grandfatherClock(b, M) {
   b.collider(-w / 2, -d / 2, w / 2, d / 2, 2.2);
 }
 
+// how far in front of the clock's centre the pendulum hangs (in the trunk's recess, behind the glass)
+export const PENDULUM_Z = 0.105;
+
 export function pendulum(b, M) {
-  // origin at pivot
+  // origin at pivot; the bob faces +z (out of the clock, as the clock faces); it swings about z
   b.cyl(M.brass, 0, -0.35, 0, 0.006, 0.006, 0.7, 6);
   b.cyl(M.brass, 0, -0.72, 0, 0.07, 0.07, 0.015, 20, Math.PI / 2);
 }

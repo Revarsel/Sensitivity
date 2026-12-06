@@ -664,7 +664,7 @@ export class Chapter1 {
       if (this.tock) g.sound({ x: H.clockPos.x + 0.3, z: H.clockPos.z, y: 1.2, radius: 1.5, strength: 0.4, color: PULSE.WORLD, source: 'world', speed: 6 });
     }
     // pendulum
-    H.pendulum.rotation.z = Math.sin(g.time * Math.PI) * 0.12;
+    H.pendulum.rotation.z = Math.sin(g.time * Math.PI) * 0.1; // (wider and the bob would touch the trunk)
     // faucet
     this.nextDrip -= dt;
     if (this.nextDrip <= 0) {

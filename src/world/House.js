@@ -6,7 +6,7 @@ import { SoundField } from '../render/SoundField.js';
 import { dustMaterial } from '../render/RevealMaterial.js';
 import LAYOUT from './layout.json';
 import { loadHouseModel } from './HouseGltf.js';
-import { placeItems } from './furnish.js';
+import { placeItems, rotOf } from './furnish.js';
 
 // The layout (rooms, walls and their openings, skins, windows, doors, porch) is data in layout.json,
 // shared with the Blender build (tools/blender/house.py). The structure built from it (floors, ceilings,
@@ -279,8 +279,13 @@ export class House {
       placed: (it, ret) => { if (it.ref) refs[it.ref] = { it, ret }; },
       clock: () => {
         this.clockPos = { x: 0.4, y: 1.0, z: 6.0 };
+        // it hangs in the trunk behind the glass, turned the way the clock faces (east, into the hall):
+        // Chapter1 swings it with rotation.z, side to side across the glass
+        const clock = LAYOUT.furniture.find((f) => f.prop === 'grandfatherClock');
+        const rot = rotOf(clock);
         this.pendulum = buildGroup((g) => P.pendulum(g, M));
-        this.pendulum.position.set(0.32 + 0.12, 1.4, 6.0);
+        this.pendulum.position.set(clock.x + Math.sin(rot) * P.PENDULUM_Z, 1.4, clock.z + Math.cos(rot) * P.PENDULUM_Z);
+        this.pendulum.rotation.y = rot;
         this.root.add(this.pendulum);
       },
       hideSpots: () => {
