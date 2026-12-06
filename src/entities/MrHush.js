@@ -362,21 +362,43 @@ export class MrHush {
         const spot = this.checking;
         if (!this.checkPhase) {
           if (this.followPath(dt, moveSpeed)) {
-            this.checkPhase = 1; this.timer = 0; this.breathFail = false;
+            this.checkPhase = 1; this.timer = 0; this.breathFail = false; this.findSniffed = false;
             // he heard you get in here: he takes longer over it (hold your breath longer)
-            this.checkDur = this.heardEnter && this.heardEnter.spot === spot && g.time - this.heardEnter.t < 25 ? HEARD_CHECK : CHECK_TIME;
-            g.audio.play('door_creak_fast', { pos: { x: spot.x, y: 1, z: spot.z }, gain: 0.9 });
-            g.sound({ x: spot.hushAt.x, z: spot.hushAt.z, radius: 3.5, source: 'hush', color: PULSE.HUSH, strength: 0.9 });
+            const heard = this.heardEnter && this.heardEnter.spot === spot && g.time - this.heardEnter.t < 25;
+            this.checkDur = heard ? HEARD_CHECK : CHECK_TIME;
+            // Only when he's chasing you (he hunted you just now) does he open the spot up; otherwise he
+            // listens at it, shut. Opened, he may find you even holding your breath: the difficulty's
+            // base chance, more for each earlier time you hid here, more if he heard you get in.
+            this.checkOpen = !!this.huntedRecently;
+            const D = g.diff, inHere = g.player.hidden === spot;
+            const earlier = Math.max(0, (this.hideMemory[spot.id] || 0) - (inHere ? 1 : 0));
+            this.findChance = this.checkOpen && inHere ? Math.min(0.85, D.find + D.findUse * earlier + (heard ? D.findHeard : 0)) : 0;
+            this.willFind = Math.random() < this.findChance;
+            this.findCause = heard ? 'found_heard' : earlier > 0 ? 'found_again' : 'found';
+            if (this.checkOpen) {
+              g.audio.play('door_creak_fast', { pos: { x: spot.x, y: 1, z: spot.z }, gain: 0.9 });
+              g.sound({ x: spot.hushAt.x, z: spot.hushAt.z, radius: 3.5, source: 'hush', color: PULSE.HUSH, strength: 0.9 });
+            } else this.sniff(0.6);
             g.emit('hushCheck', spot);
           }
         } else {
           this.timer += dt;
           if (!this.m.after) P.reach = Math.min(1, P.reach + dt * 2.5); // (the old model's check pose)
           // (the Blender model plays a sequence for this kind of spot, from its geometry: HushGltf.js)
-          P.spot = { kind: spot.under ? 'bed' : spot.id === 'linen' ? 'closet' : 'wardrobe', x: spot.x, z: spot.z, face: spot.face, t: this.timer, dur: this.checkDur || CHECK_TIME };
+          if (this.checkOpen) P.spot = { kind: spot.under ? 'bed' : spot.id === 'linen' ? 'closet' : 'wardrobe', x: spot.x, z: spot.z, face: spot.face, t: this.timer, dur: this.checkDur || CHECK_TIME };
+          else { P.spot = null; P.listen = 1; } // listening at it, shut
           // face the hiding spot
           this.turnToward(spot.x, spot.z, dt, 6);
           if (g.player.hidden === spot && this.timer > 0.5 && !g.player.breathHeld) this.breathFail = true;
+          // he goes quiet and sniffs, then reaches in and finds you
+          const dur = this.checkDur || CHECK_TIME;
+          if (this.willFind && g.player.hidden === spot) {
+            if (!this.findSniffed && this.timer > dur * 0.4) { this.findSniffed = true; this.sniff(1); }
+            if (this.timer > dur * 0.72) {
+              P.reach = 0; this.checkPhase = 0; this.heardEnter = null; this.willFind = false;
+              this.grabCause = this.findCause; this.startGrab(true); break;
+            }
+          }
           if (this.timer > (this.checkDur || CHECK_TIME)) {
             P.reach = 0;
             this.checkPhase = 0;

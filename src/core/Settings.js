@@ -31,11 +31,13 @@ export const DEFAULTS = {
 // Difficulty multipliers (read through game.diff). hear: his hearing radius; wake: noise needed to wake
 // him from the chair; recatch: seconds after an escape in which a second grab kills; breath: how long you
 // can hold it; struggle: progress per correct tap; react / push / rise: holdout window time, door push
-// speed and Thimble's agitation rate.
+// speed and Thimble's agitation rate. find / findUse / findHeard: when he searches your hiding spot
+// while chasing you, the chance he finds you even holding your breath: base, + per earlier use of that spot,
+// + if he heard you get in (MrHush 'check'; capped at 0.85).
 export const DIFFICULTY = {
-  story: { hear: 0.8, wake: 1.4, recatch: 20, breath: 1.5, struggle: 1.3, react: 1.5, push: 0.5, rise: 0.7 },
-  normal: { hear: 1, wake: 1, recatch: 45, breath: 1, struggle: 1, react: 1, push: 1, rise: 1 },
-  hard: { hear: 1.15, wake: 0.8, recatch: 90, breath: 0.8, struggle: 0.85, react: 0.8, push: 1.12, rise: 1.25 },
+  story: { hear: 0.8, wake: 1.4, recatch: 20, breath: 1.5, struggle: 1.3, react: 1.5, push: 0.5, rise: 0.7, find: 0, findUse: 0.08, findHeard: 0.2 },
+  normal: { hear: 1, wake: 1, recatch: 45, breath: 1, struggle: 1, react: 1, push: 1, rise: 1, find: 0.12, findUse: 0.15, findHeard: 0.4 },
+  hard: { hear: 1.15, wake: 0.8, recatch: 90, breath: 0.8, struggle: 0.85, react: 0.8, push: 1.12, rise: 1.25, find: 0.25, findUse: 0.2, findHeard: 0.5 },
 };
 
 // What 100% on each slider actually means (keeps the original mix at 100%).
