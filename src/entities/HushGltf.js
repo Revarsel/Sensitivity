@@ -52,9 +52,13 @@ export async function loadHushModel(url = 'models/hush.glb') {
     return t;
   });
   const legs = [bone('leg0'), bone('leg1')], arms = [0, 1].map((i) => ({ shoulder: bone('shoulder' + i), elbow: bone('elbow' + i), paw: bone('paw' + i) }));
+  const earR = bone('earR');
   const v = new THREE.Vector3(), pole = new THREE.Vector3(), fwd = new THREE.Vector3();
   // after animateHush: this model's own touches, then keep feet on and paws above the floor
   const after = () => {
+    // the torn ear already hangs as low as it goes: it only swings up and out from there (the build
+    // checks it clear of the skull from -0.06 to +0.4)
+    earR.rotation.z = THREE.MathUtils.clamp((earR.rotation.z + 0.45) * 0.5, -0.05, 0.4);
     for (let i = 0; i < 2; i++) {
       const side = i === 0 ? -1 : 1;
       // start each frame clean: animateHush never sets these, and last frame's IK may have
@@ -90,7 +94,7 @@ export async function loadHushModel(url = 'models/hush.glb') {
   };
   return {
     after, knees, feet,
-    root, hips: bone('hips'), torso: bone('torso'), neck: bone('neck'), head: bone('head'), jaw: bone('jaw'), earR: bone('earR'),
+    root, hips: bone('hips'), torso: bone('torso'), neck: bone('neck'), head: bone('head'), jaw: bone('jaw'), earR,
     legs, arms,
     eyes: [], glints: [], tufts: [], mats,
     pose: { walk: 0, speed: 0, listen: 0, hunch: 0, sit: 0, grab: 0, jaw: 0, stagger: 0, look: 0, reach: 0, turn: 0, sniff: 0, stir: 0, squeeze: 0 },

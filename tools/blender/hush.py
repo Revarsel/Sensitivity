@@ -9,7 +9,9 @@ How it is built (see docs/MODEL_PLAN.md for the research behind it):
 - Every part is a closed (manifold) mesh: soft skins grown from metaballs and voxel-remeshed, and
   closed primitives for the details. Details are embedded where they touch the skin.
 - One Exact boolean union fuses them into a single connected mesh, then differences cut the mouth
-  cavity and the slot the jaw swings in. The jaw is the only other part (it is hinged).
+  the slot the jaw sits in and the mouth behind it. The jaw is the only other part (it is hinged):
+  the front of the lower muzzle, cut out of the head itself, hinged at its back-bottom edge so it
+  only ever swings away from the head (checked: posed open, it never touches the head).
 - The result is decimated to the triangle budget, skin weights are computed on that final mesh
   (so the details bend with the skin because they are the skin), and hard checks run: the build
   fails on extra islands, non-manifold or loose geometry, self-intersections, inward normals or
@@ -25,7 +27,7 @@ import sys
 
 import bpy  # (before bmesh and mathutils: they come from Blender's module)
 import bmesh
-from mathutils import Matrix, Vector, noise
+from mathutils import Matrix, Quaternion, Vector, noise
 from mathutils.bvhtree import BVHTree
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -58,7 +60,7 @@ BONES = [  # name, parent, offset from the parent's head (game coordinates)
     # thighs: fused there, the union would tie arm to leg
     ('shoulder0', 'torso', (-0.56, 0.96, 0.02)), ('elbow0', 'shoulder0', (-0.31, -0.67, 0.02)), ('paw0', 'elbow0', (-0.07, -FORE * math.cos(BEND), FORE * math.sin(BEND))),
     ('shoulder1', 'torso', (0.56, 0.98, 0.02)), ('elbow1', 'shoulder1', (0.27, -0.6, 0.02)), ('paw1', 'elbow1', (0.07, -FORE * math.cos(BEND), FORE * math.sin(BEND))),
-    ('neck', 'torso', (0, 1.12, 0.06)), ('head', 'neck', (0, 0.28, 0.04)), ('jaw', 'head', (0, -0.12, 0.22)), ('earR', 'head', (0.27, 0.12, 0)),
+    ('neck', 'torso', (0, 1.12, 0.06)), ('head', 'neck', (0, 0.28, 0.04)), ('jaw', 'head', (0, -0.21, 0.24)), ('earR', 'head', (0.2, 0.25, -0.02)),
 ]
 AT = {}
 for n, p, o in BONES:
@@ -135,13 +137,17 @@ def meta(family, els, res=0.03):
     mb = bpy.data.metaballs.new(family)
     mb.resolution = res
     mb.render_resolution = res
-    for kind, c, size in els:
+    for kind, c, size, *roll in els:
         e = mb.elements.new(type='ELLIPSOID' if kind == 'ell' else 'BALL')
         e.co = G(*c)
         if kind == 'ell':
             e.radius = K
             rx, ry, rz = size
             e.size_x, e.size_y, e.size_z = rx, rz, ry
+            if roll:  # a game-space rotation (a quaternion, or an angle about the forward axis)
+                q = roll[0] if isinstance(roll[0], Quaternion) else Quaternion((0, 0, 1), roll[0])
+                c = Quaternion((1, 0, 0), math.pi / 2)  # game -> Blender axes, as G() does
+                e.rotation = c @ q @ c.inverted()
         else:
             e.radius = size * K
     ob = link(bpy.data.objects.new(family, mb))
@@ -169,6 +175,7 @@ def remesh(ob, voxel=0.024, smooth=4):
 def decimate(ob, ratio):
     d = ob.modifiers.new('dec', 'DECIMATE')
     d.ratio = ratio
+    t = ob.modifiers.new('tri', 'TRIANGULATE')
     bake(ob)
 
 
@@ -227,14 +234,25 @@ def H(x, y, z):
     return tuple(HEAD + Vector((x, y, z)))
 
 
-# ---- head: skull, chubby cheeks, snout, his left ear
+# ---- head: skull, chubby cheeks, snout, both ears. His right ear is torn half off: it has flopped
+# over sideways and hangs out and down from its root. It is grown with the head (one soft shape), so
+# it really is attached, blending into the skull at its root; it is weighted to the earR bone there.
+EAR_ROOT = AT['earR']
+EAR_ANG = -0.3  # how far it has flopped below horizontal (radians)
+EAR_TILT = 0.8  # and twisted on its strip, its face turned out and down, away from the skull
+EAR_DIR = Vector((math.cos(EAR_ANG), math.sin(EAR_ANG), 0))
+EAR_C = EAR_ROOT + EAR_DIR * 0.24
+EAR_Q = Quaternion((0, 0, 1), EAR_ANG) @ Quaternion((1, 0, 0), EAR_TILT)  # the middle of the flap
 head = meta('Head', [
     ('ell', H(0, 0, 0), (0.357, 0.323, 0.323)),
     ('ball', H(-0.16, -0.1, 0.13), 0.13), ('ball', H(0.16, -0.1, 0.13), 0.13),
     ('ell', H(0, -0.08, 0.28), (0.17, 0.12, 0.16)),
     ('ell', H(-0.25, 0.27, -0.02), (0.12, 0.12, 0.05)),
     ('ball', H(-0.2, 0.2, -0.02), 0.07),                   # the ear's root, so it grows out of the skull
-], res=0.022)
+    ('ball', tuple(EAR_ROOT), 0.065),                      # the torn ear's root
+    ('ell', tuple(EAR_ROOT + EAR_DIR * 0.1), (0.09, 0.045, 0.04), EAR_ANG),  # the narrow strip it still hangs by
+    ('ell', tuple(EAR_C), (0.12, 0.1, 0.045), EAR_Q),  # the flap, facing forward like the other ear
+], res=0.02)
 remesh(head, 0.022)
 groove(head, lambda p: abs(p.x) if (p - HEAD).z < 0.18 and p.y > HEAD.y - 0.05 else None, 0.012)  # the seam over the crown
 lumpy(head, 0.02, 3.4, 4)
@@ -258,15 +276,7 @@ for i, s in enumerate((-1, 1)):
     decimate(arm, 0.5)
     arms.append(arm)
 
-# ---- his right ear, torn half off and hanging, still attached at its root
-earR = meta('EarR', [
-    ('ell', tuple(AT['earR'] + Vector((0.07, -0.12, 0.0))), (0.1, 0.12, 0.045)),
-    ('ball', tuple(AT['earR'] + Vector((0.0, -0.02, 0.0))), 0.05),  # the torn root, in the skull
-], res=0.016)
-remesh(earR, 0.014, 2)
-lumpy(earR, 0.01, 6, 9)
-
-SKINS = {'body': body, 'head': head, 'arm0': arms[0], 'arm1': arms[1], 'earR': earR}
+SKINS = {'body': body, 'head': head, 'arm0': arms[0], 'arm1': arms[1]}
 
 
 def bvh_of(ob):
@@ -319,6 +329,8 @@ for key, ob in SKINS.items():
                 idx = 1
             if (r - Vector((-0.25, 0.27, 0.0))).length < 0.09 and n.z > 0.2:
                 idx = 1
+            if (c - EAR_C).length < 0.1 and n.dot(EAR_Q @ Vector((0, 0, 1))) > 0.3:  # the torn ear's inside
+                idx = 1
         if key == 'body' and c.y < 0.05:
             idx = 1
         if key.startswith('arm') and (c - AT['paw' + key[-1]]).length < 0.2 and n.z > 0.3:
@@ -344,6 +356,7 @@ class Parts:
     def _add(self, mat, fn, m):
         bm = bmesh.new()
         fn(bm)
+        bmesh.ops.triangulate(bm, faces=bm.faces)  # (triangles stay convex when cut: no pinched polygons after the booleans)
         bmesh.ops.transform(bm, matrix=m, verts=bm.verts)
         for f in bm.faces:
             f.smooth = True
@@ -490,8 +503,9 @@ patch((0.05, 1.62, -1.5), (0, 0, 1), 0.23, 0.17, 0.1)
 # ---- face: a nose button, the sewn mouth, button eyes (his right sewn shut, his left hanging)
 p, n = surf('head', (HEAD.x, HEAD.y - 0.03, HEAD.z + 1.5), (0, 0, -1))
 D.ball('button', frame(p + n * 0.004, n), 0.05, (1.3, 0.8, 0.75), 12)
-for k in range(7):  # the mouth sewn shut (the jaw slot cuts through some of them: torn stitches)
-    stitch('head', (-0.11 + k * 0.03, HEAD.y - 0.13, HEAD.z + 1.5), (0, 0, -1), 0.07, G(0, 1, 0), 0.15, 0.011)
+MOUTH_Y = HEAD.y - 0.1  # the mouth line: the top of the jaw
+for k in range(7):  # the mouth sewn shut; the jaw tore them open (stubs above here, below on the jaw)
+    stitch('head', (-0.09 + k * 0.03, MOUTH_Y + 0.03, HEAD.z + 1.5), (0, 0, -1), 0.06, G(0, 1, 0), 0.1, 0.011)
 p, n = surf('head', (HEAD.x + 0.14, HEAD.y + 0.07, HEAD.z + 1.5), (0, 0, -1))
 button(frame(p - n * 0.008, n))
 # his left eye: torn out, hanging on its thread from a dark socket with broken threads and stuffing
@@ -509,9 +523,11 @@ for j in range(4):
 D.tube('thread', hang, 0.005, 5)
 end = hang[-1] + G(0, -0.025, 0.008)
 button(frame(end, (n + G(0, -0.6, 0)).normalized(), None, 0.3) @ Matrix.Translation((0, 0, -0.012)))
-# the torn ear's root: stuffing and threads where it tore
-p, n = surf('head', (HEAD.x + 1.5, HEAD.y + 0.16, HEAD.z - 0.02), (-1, 0, 0))
-tuft(p - n * 0.01, n, 0.04, 3)
+# the torn ear's root: stuffing bursting from under the strip it hangs by
+q = EAR_ROOT + EAR_DIR * 0.07
+p, n = surf('head', (q.x, q.y - 0.4, q.z), (0, 1, 0))
+tuft(p - n * 0.008, n, 0.035, 3)
+
 
 # ---- paws: sewing needles for claws (with an eye), stitched fingers
 for i in range(2):
@@ -550,7 +566,9 @@ for origin, d, skin in [((0.4, 1.3, 1.5), (0, 0, -1), 'body'), ((-0.5, 1.0, 0.3)
 
 
 # ---------------------------------------------------------------- fuse: one connected mesh
-for key in ('head', 'arm0', 'arm1', 'earR'):
+# (a copy of the bare head skin first: the jaw is cut from it, so it continues the head's surface)
+jaw_skin = link(bpy.data.objects.new('JawSkin', head.data.copy()))
+for key in ('head', 'arm0', 'arm1'):
     scene.collection.objects.unlink(SKINS[key])
     FUSE.objects.link(SKINS[key])
 hush = body
@@ -591,20 +609,44 @@ def solid_union(objs):
 
 p, n = TEAR
 tear_cut = cutter('TearCut', lambda c: c.ball('wet', frame(p + n * 0.02, n), 1, (0.07, 0.18, 0.06), 16))
-# the mouth: the slot the jaw swings in (swept through its opening) and a cavity behind the lips
-JAW_HINGE = AT['jaw']
-JAW_C = JAW_HINGE + Vector((0, -0.065, 0.1))  # the whole lower snout: its slot opens through the chin and lips
-JAW_R = (0.13, 0.075, 0.15)
 
 
-def jaw_at(ang, grow):
-    rot = Matrix.Translation(G(*JAW_HINGE)) @ Matrix.Rotation(ang, 4, 'X') @ Matrix.Translation(-G(*JAW_HINGE))  # (+: the chin swings down)
-    return lambda c: c.ball('gum', rot @ Matrix.Translation(G(*JAW_C)), 1, (JAW_R[0] + grow, JAW_R[2] + grow, JAW_R[1] + grow), 18)
+# ---- the jaw: the front of the lower muzzle, below the mouth line, cut out of the head's own skin.
+# Its back is a flat face straight down from the mouth line to the underside of the head, and the
+# hinge is that face's bottom edge, so as it opens every point of it moves forward and down, away
+# from the head: nothing can clip. The head keeps a slot a little bigger than the jaw (the gap).
+def rel(x, y, z):
+    return HEAD + Vector((x, y, z))
 
 
-# (swept only near the hinge: further open, the chin is out in the air under the snout)
-slot = solid_union([cutter('Slot%d' % k, jaw_at(a, 0.012)) for k, a in enumerate((0.0, 0.15, 0.3))])
-cavity = cutter('Cavity', lambda c: c.ball('gum', Matrix.Translation(G(*(HEAD + Vector((0, -0.1, 0.27))))), 1, (0.11, 0.13, 0.06), 16))
+JAW_BACK = 0.24  # z of the jaw's back face (relative to the head bone)
+hit = TREES['head'].ray_cast(G(*rel(0, -0.6, JAW_BACK)), G(0, 1, 0))
+JAW_HINGE = ungame(hit[0]) + Vector((0, 0.006, 0))  # where the back face meets the head's underside
+AT['jaw'] = JAW_HINGE
+JAW_MID = rel(0, -0.16, 0.34)
+
+
+def jaw_region(name, g, mat='gum'):
+    """the jaw's volume (g = 0), or the head's slot for it (g = the gap): a rounded lower muzzle
+    trimmed flat on top (the mouth line), at the back and below the hinge"""
+    c = Parts(name, None)
+    c.ball(mat, Matrix.Translation(G(*rel(0, -0.1, 0.3))), 1, (0.24 + g, 0.22 + g, 0.2 + g), 28)
+    ob = c.object()
+    top, bot, back = MOUTH_Y + g, JAW_HINGE.y - g - (0.05 if g else 0.0), HEAD.z + JAW_BACK - g
+    b = Parts(name + 'Box', None)
+    b.box(mat, Matrix.Translation(G(0, (top + bot) / 2, back + 0.4)), 1.0, 0.8, top - bot)
+    scene.collection.objects.unlink(b.object())
+    boolean(ob, 'INTERSECT', operand=b.object())
+    return ob
+
+
+slot = jaw_region('Slot', 0.012)
+# the mouth behind the upper teeth: a dark hollow in the roof of the slot, and the throat going back
+# into the head behind the jaw (seen when it drops)
+cavity = solid_union([
+    cutter('Cavity', lambda c: c.ball('gum', Matrix.Translation(G(*rel(0, -0.1, 0.32))), 1, (0.06, 0.045, 0.05), 16)),
+    cutter('Throat', lambda c: c.ball('gum', Matrix.Translation(G(*rel(0, -0.14, 0.22))), 1, (0.1, 0.09, 0.055), 18)),
+])
 if os.environ.get('HUSH_DEBUG'):
     for cut in (tear_cut, slot, cavity):
         bmd = bmesh.new()
@@ -616,28 +658,39 @@ if os.environ.get('HUSH_DEBUG'):
 for cut in (tear_cut, slot, cavity):
     scene.collection.objects.unlink(cut)
     boolean(hush, 'DIFFERENCE', operand=cut)
-# upper teeth hanging from the roof of the mouth (seen when the jaw drops)
+# upper teeth hanging from the roof of the slot, round the front of the mouth. Closed, their tips
+# rest in the hollow of the jaw (in front of the lower teeth)
 TEETH = bpy.data.collections.new('Teeth')
 scene.collection.children.link(TEETH)
 T = Parts('Teeth', TEETH)
 for k in range(9):
     a = (k / 8 - 0.5) * 2.4
-    q = HEAD + Vector((math.sin(a) * 0.08, -0.07, 0.27 + math.cos(a) * 0.085))
-    T.cyl('teeth', Matrix.Translation(G(*q)) @ Matrix.Rotation(math.pi, 4, 'X'), 0.011, 0.0, 0.055, 6)
+    q = rel(math.sin(a) * 0.085, -0.1 + 0.012 + 0.01 - 0.015, 0.33 + math.cos(a) * 0.062)  # roots 1 cm into the roof
+    T.cyl('teeth', Matrix.Translation(G(*q)) @ Matrix.Rotation(math.pi, 4, 'X'), 0.01, 0.0, 0.03, 6)
 boolean(hush, 'UNION', coll=TEETH)
 
-# ---- the lower jaw: its own closed part, a dark furred chin with gums and teeth fused onto it
+# the jaw itself: the head's skin inside the jaw region, a gum hollow on top, lower teeth standing in
+# it, and the torn ends of the mouth stitches on its front
+jaw = jaw_skin
+jreg = jaw_region('JawRegion', 0.0)
+scene.collection.objects.unlink(jreg)
+boolean(jaw, 'INTERSECT', operand=jreg)
+bowl = cutter('Bowl', lambda c: c.ball('gum', Matrix.Translation(G(*rel(0, -0.1, 0.33))), 1, (0.1, 0.075, 0.055), 18))
+scene.collection.objects.unlink(bowl)
+boolean(jaw, 'DIFFERENCE', operand=bowl)
 JAWP = bpy.data.collections.new('JawFuse')
 scene.collection.children.link(JAWP)
 J = Parts('JawBits', JAWP)
-J.ball('gum', Matrix.Translation(G(*(JAW_C + Vector((0, 0.035, 0.0))))), 1, (JAW_R[0] * 0.85, JAW_R[2] * 0.85, 0.035), 14)
-for k in range(8):
-    a = ((k + 0.5) / 8 - 0.5) * 2.2
-    q = JAW_C + Vector((math.sin(a) * 0.08, 0.035, math.cos(a) * 0.07))
-    J.cyl('teeth', Matrix.Translation(G(*q)), 0.01, 0.0, 0.032, 6)
-JB = Parts('Jaw', None)
-JB.ball('furDark', Matrix.Translation(G(*JAW_C)), 1, (JAW_R[0], JAW_R[2], JAW_R[1]), 18, 0.03)
-jaw = JB.object()
+for k in range(7):
+    a = ((k + 0.5) / 7 - 0.5) * 2.0
+    q = rel(math.sin(a) * 0.05, -0.1 - 0.055, 0.33 + math.cos(a) * 0.036)
+    J.cyl('teeth', Matrix.Translation(G(*(q + Vector((0, 0.022, 0))))), 0.009, 0.0, 0.044, 6)
+jt = bvh_of(jaw)
+for k in range(7):
+    hit = jt.ray_cast(G(-0.09 + k * 0.03, MOUTH_Y - 0.022, HEAD.z + 1.5), G(0, 0, -1))
+    if hit[0] is not None:
+        n = hit[1] if hit[1].dot(G(0, 0, -1)) < 0 else -hit[1]
+        J.box('thread', frame(hit[0] + n * 0.001, n, G(0, 1, 0), 0.1), 0.03, 0.011, 0.011)
 boolean(jaw, 'UNION', coll=JAWP)
 
 # ---------------------------------------------------------------- hard checks (the build fails)
@@ -648,12 +701,12 @@ def check(ob, allowed_islands):
     bm.verts.ensure_lookup_table()
     nm = [e for e in bm.edges if not e.is_manifold]
     if nm:
-        errors.append('%d non-manifold edges' % len(nm))
+        errors.append('%d non-manifold edges (faces per edge %s)' % (len(nm), [len(e.link_faces) for e in nm][:8]))
         if os.environ.get('HUSH_DEBUG'):
             buckets = {}
             for e in nm:
                 c = ungame((e.verts[0].co + e.verts[1].co) / 2)
-                k = (round(c.x, 1), round(c.y, 1), round(c.z, 1))
+                k = (round(c.x, 3), round(c.y, 3), round(c.z, 3))
                 buckets[k] = buckets.get(k, 0) + 1
             errors.append('  at (game, 10 cm cells): ' + str(sorted(buckets.items(), key=lambda t: -t[1])[:10]))
     loose_v = [v for v in bm.verts if not v.link_edges]
@@ -755,7 +808,15 @@ bm = bmesh.new()
 bm.from_mesh(hush.data)
 bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context='EDGES')
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_edges], context='VERTS')
-bmesh.ops.triangulate(bm, faces=bm.faces)
+if os.environ.get('HUSH_DEBUG'):
+    for f in bm.faces:
+        if len({tuple(round(x, 6) for x in v.co) for v in f.verts}) < len(f.verts) or len(f.verts) > 8:
+            print('NGON', len(f.verts), tuple(round(x, 3) for x in ungame(f.calc_center_median())))
+bmesh.ops.triangulate(bm, faces=bm.faces, quad_method='BEAUTY', ngon_method='BEAUTY')
+if os.environ.get('HUSH_DEBUG'):
+    for e in bm.edges:
+        if len(e.link_faces) > 2:
+            print('EDGE4', [tuple(round(x, 4) for x in ungame(v.co)) for v in e.verts], [(len(f.verts), f.material_index, round(f.calc_area(), 6)) for f in e.link_faces])
 bm.to_mesh(hush.data)
 bm.free()
 bm = bmesh.new()
@@ -779,7 +840,7 @@ SEG = {
     'torso': (Vector((0, 1.0, 0)), Vector((0, 1.84, 0))),
     'neck': (Vector((0, 1.86, 0.05)), Vector((0, 1.94, 0.06))),
     'head': (HEAD + Vector((0, -0.05, 0)), HEAD + Vector((0, 0.15, 0))),
-    'earR': (AT['earR'], AT['earR'] + Vector((0.07, -0.2, 0))),
+    'earR': (EAR_ROOT, EAR_ROOT + EAR_DIR * 0.28),
 }
 for i in range(2):
     SEG['leg%d' % i] = (AT['leg%d' % i] + Vector((0, -0.06, 0)), AT['knee%d' % i])
@@ -795,7 +856,6 @@ ALLOWED = {
     'body': ['hips', 'torso', 'neck', 'leg0', 'knee0', 'leg1', 'knee1', 'shoulder0', 'shoulder1'],
     'head': ['head', 'neck'],
     'arm0': ['shoulder0', 'elbow0', 'paw0', 'torso'], 'arm1': ['shoulder1', 'elbow1', 'paw1', 'torso'],
-    'earR': ['earR', 'head'],
 }
 for b, _, _ in BONES:
     hush.vertex_groups.new(name=b)
@@ -820,7 +880,7 @@ for v in bm.verts:
                 seen.add(w.index)
                 stack.append(w)
     islands.append(comp)
-jc = G(*JAW_C)
+jc = G(*JAW_MID)
 jaw_island = min(range(len(islands)), key=lambda k: min((bm.verts[i].co - jc).length for i in islands[k][::7]))
 jaw_verts = set(islands[jaw_island]) if len(islands) > 1 else set()
 bm.free()
@@ -837,9 +897,13 @@ for v in hush.data.vertices:
     # the body follows a shoulder only right round the joint (SEG_ROOT), so the fused seam stretches smoothly
     seg = (lambda b: SEG_ROOT[b]) if best == 'body' else (lambda b: SEG[b])
     ws = sorted(((b, 1 / (seg_dist(p, *seg(b)) + 0.02) ** 6) for b in ALLOWED[best]), key=lambda t: -t[1])[:4]
-    if best == 'earR':  # the ear swings, its root stays with the head
-        root = max(0.0, min(1.0, (p - AT['earR']).length / 0.1))
-        ws = [('earR', root), ('head', 1 - root)]
+    if best == 'head':  # the torn ear (part of the head's skin) swings from its root
+        t = (p - EAR_ROOT).dot(EAR_DIR)
+        if t > 0.0 and p.x > EAR_ROOT.x - 0.04 and seg_dist(p, *SEG['earR']) < 0.13:
+            e = max(0.0, min(1.0, (t - 0.01) / 0.08))
+            e = e * e * (3 - 2 * e)
+            if e > 0:
+                ws = [('earR', e), ('head', 1 - e)]
     tot = sum(w for _, w in ws)
     for b, w in ws:
         if w / tot > 0.02:
@@ -852,12 +916,58 @@ for v in hush.data.vertices:
         g.weight /= tot
 
 errors, comps = check(hush, 2)
+
+
+def posed_overlaps(bone, axis, ang):
+    """pose one bone (rotated about its head, linear blend skinning like the game) and count the
+    mesh's self-intersecting face pairs: the jaw opening, the ear swinging must never pass through"""
+    gi = hush.vertex_groups[bone].index
+    piv = G(*AT[bone])
+    R = Matrix.Rotation(ang, 3, axis)
+    bm = bmesh.new()
+    bm.from_mesh(hush.data)
+    bm.verts.ensure_lookup_table()
+    for v in hush.data.vertices:
+        w = next((g.weight for g in v.groups if g.group == gi), 0.0)
+        if w:
+            co = v.co
+            bm.verts[v.index].co = co.lerp(piv + R @ (co - piv), w)
+    tree = BVHTree.FromBMesh(bm, epsilon=0.00001)
+    # only contact with the head itself counts (in the rest pose a wide-open chin reaches his chest,
+    # which in the game is never there: his head lifts as the jaw drops)
+    heads = {hush.vertex_groups[b].index for b in ('head', 'jaw', 'earR')}
+    jgi = hush.vertex_groups['jaw'].index
+    def dom(fi):
+        v = hush.data.vertices[bm.faces[fi].verts[0].index]
+        return max(v.groups, key=lambda g: g.weight).group
+    bm.faces.ensure_lookup_table()
+    # (the jaw moves rigidly, so jaw-against-jaw pairs are only rounding in the test)
+    over = [(a, b) for a, b in tree.overlap(tree) if dom(a) in heads and dom(b) in heads and not dom(a) == dom(b) == jgi]
+    n = len(over)
+    if n and os.environ.get('HUSH_DEBUG'):
+        bm.faces.ensure_lookup_table()
+        nm = {g.index: g.name for g in hush.vertex_groups}
+        dom = lambda fi: nm[max(hush.data.vertices[bm.faces[fi].verts[0].index].groups, key=lambda g: g.weight).group]
+        print('   pairs', sorted({(dom(a), dom(b)) for a, b in over}))
+        print('   at', sorted({tuple(round(x, 2) for x in ungame(bm.faces[a].calc_center_median())) for a, _ in over})[:12])
+    bm.free()
+    return n
+
+
+# game rotation.x +ang (chin down) is Blender X +ang; game rotation.z is Blender -Y
+for bone, axis, ang in [('jaw', Vector((1, 0, 0)), 0.5), ('jaw', Vector((1, 0, 0)), 1.0),
+                        ('earR', Vector((0, -1, 0)), -0.06), ('earR', Vector((0, -1, 0)), 0.2), ('earR', Vector((0, -1, 0)), 0.4)]:
+    n = posed_overlaps(bone, axis, ang)
+    print('posed %s %+.2f: %d intersecting face pairs' % (bone, ang, n))
+    if n:
+        errors.append('%s posed at %+.1f rad passes through the mesh (%d face pairs)' % (bone, ang, n))
 if tri_count(hush) > TRI_BUDGET * 1.15:
     errors.append('%d triangles, over the %d budget' % (tri_count(hush), TRI_BUDGET))
 print('Hush: %d vertices, %d triangles, %d materials, pieces %s' % (len(hush.data.vertices), tri_count(hush), len(hush.data.materials), comps))
 if errors:
     print('CHECKS FAILED:\n  ' + '\n  '.join(errors))
-    sys.exit(1)
+    if not os.environ.get('HUSH_FORCE'):  # (HUSH_FORCE=1 exports anyway, to look at a failing build)
+        sys.exit(1)
 print('checks passed: one connected body plus the jaw, manifold, no loose geometry, no self-intersections, normals out, weights <= 4 and normalised')
 
 # ---------------------------------------------------------------- armature, export
