@@ -19,6 +19,8 @@ import * as P from '../world/props.js';
 import { createHushModel, animateHush } from '../entities/HushModel.js';
 import { loadHushModel } from '../entities/HushGltf.js';
 import { Thimble } from '../entities/Thimble.js';
+import { AudioEngine } from '../audio/Audio.js';
+import { VOLUME_SCALE } from '../core/Settings.js';
 
 const manual = new URLSearchParams(location.search).has('manual');
 
@@ -258,6 +260,100 @@ function clap() {
 }
 let nightT = 0, clapT = 2;
 
+// ---------------------------------------------------------------- the jumpscare, from your eyes
+// The game's grab scare (Game.startScare / scareFX / updateScareFX / updateScare, numbers copied:
+// keep them in sync if you retune): the camera is put where your eyes would be, 0.9 m from his face
+// (the lunge), easing back to arm's length (GRAB_DIST 1.15); a strobe of white and red flashes with
+// black cut frames, a lens warp and a jolt on each, the field of view punched in, his head thrashing
+// with the jaw torn open, red pulses lighting his face, the same sounds. Then the struggle hold (the
+// camera shaking, the jaw chomping) until the camera is handed back.
+const SCARE_STROBE = [0, 0.09, 0.2, 0.33, 0.5, 0.72];
+const GRAB_DIST = 1.15, SCARE_NEAR = 0.9, EYE_Y = 1.62, GAME_FOV = 72, SCARE_LEN = 3.2;
+const audio = new AudioEngine();
+function startAudio() {
+  if (audio.ready) return;
+  audio.vol = { ...audio.vol, master: VOLUME_SCALE.master, music: VOLUME_SCALE.music, sfx: VOLUME_SCALE.sfx, amb: VOLUME_SCALE.amb };
+  audio.occlusion = () => 0;
+  audio.init();
+  if (audio.ready) audio.setListener({ x: 0, y: 1.6, z: 0 }, { x: 0, y: 0, z: -1 });
+}
+const sfx = (name, o) => { if (audio.ready) audio.play(name, o); };
+let scare = null;
+const _head = new THREE.Vector3(), _eye = new THREE.Vector3(), _look = new THREE.Vector3();
+function lightFace(a, k = 1) {
+  a.m.head.getWorldPosition(_head);
+  pulses.emit({ x: _head.x, y: _head.y, z: _head.z, radius: 2.6, strength: k, color: PULSE.HUSH, speed: 30, hold: 0.5, tail: 0.6, euclid: true });
+}
+function jumpscare() {
+  if (view.tab === 'thimble') { view.tab = 'blender'; applyTab(); }
+  const a = view.tab === 'current' ? oldHush : (newHush || oldHush);
+  if (scare) endScare();
+  startAudio();
+  scare = { t: 0, i: 0, black: 0, red: 1, white: 0, distort: 0.3, shake: 2, roll: 0, a, anim: a.anim, around: a.around, override: a.override };
+  a.around = false; a.anim = 'scare'; a.override = { speed: 0, grab: 1, jaw: 1, thrash: 1 };
+  controls.enabled = false;
+  lightFace(a);
+  sfx('jumpscare', { gain: 1.0, reverb: 0.2 });
+  sfx('shriek', { gain: 0.85, reverb: 0.15, delay: 0.03 });
+  sfx('hush_wet', { gain: 0.8, delay: 0.05 });
+  sfx('scare_tail', { gain: 0.7, reverb: 0.3, delay: 0.12 });
+  sfx('heart_lub', { bus: 'self', gain: 1, rate: 0.45, delay: 1.05, reverb: 0 });
+  sfx('heart_dub', { bus: 'self', gain: 0.8, rate: 0.47, delay: 1.25, reverb: 0 });
+  renderPanel();
+}
+function endScare() {
+  const S = scare;
+  scare = null;
+  S.a.anim = S.anim; S.a.around = S.around; S.a.override = S.override;
+  const fx = pipeline.fx;
+  fx.uRed.value = 0; fx.uWhite.value = 0; fx.uFade.value = 0; fx.uDistort.value = 0; fx.uCA.value = 0.0035;
+  camera.fov = 50; camera.up.set(0, 1, 0); camera.updateProjectionMatrix();
+  controls.enabled = true;
+  applyTab();
+}
+function updateScare(dt) {
+  const S = scare, a = S.a;
+  S.t += dt;
+  const t = S.t;
+  while (S.i < SCARE_STROBE.length && t >= SCARE_STROBE[S.i]) {
+    const k = S.i++, fade = 1 - k / SCARE_STROBE.length;
+    if (k % 2 === 0) { S.white = 0.1 + 0.9 * fade; if (k > 0) lightFace(a, 0.7 * fade + 0.3); }
+    else { S.red = 1; S.black = 1; }
+    S.distort = Math.max(S.distort, 0.3 * fade);
+    S.shake = Math.max(S.shake, 1.2 + fade);
+    S.roll += (Math.random() < 0.5 ? -1 : 1) * 0.1 * fade;
+    if (k > 0) sfx('scare_stab', { gain: 0.15 + 0.5 * fade, rate: 0.9 + Math.random() * 0.3, reverb: 0 });
+  }
+  S.black = Math.max(0, S.black - dt * 20);
+  S.red *= Math.exp(-dt * 2.2); S.white *= Math.exp(-dt * 14); S.distort *= Math.exp(-dt * 4);
+  S.shake = Math.max(S.shake * Math.exp(-dt * 4), 0.6); // held: the view never stops shaking
+  S.roll *= Math.exp(-dt * 5);
+  // his head thrashes, the jaw torn open; then the struggle's chomping
+  a.override.thrash = t < 0.9 ? 1 - t / 0.9 : 0;
+  a.override.jaw = t < 1.1 ? 1 : 0.8 + Math.sin(time * 30) * 0.2;
+  if (t > 1.1 && ((t * 6) % 1) < dt * 6) sfx('hush_wet', { gain: 0.12, rate: 1.4 });
+  // your eyes: his face right on you, then settling back to arm's length
+  const k = Math.min(1, Math.max(0, (t - 0.22) / 0.45)), e = k * k * (3 - 2 * k);
+  const d = SCARE_NEAR + (GRAB_DIST - SCARE_NEAR) * e;
+  a.m.root.updateWorldMatrix(true, true);
+  a.m.head.getWorldPosition(_head);
+  _eye.set(a.pos.x, EYE_Y, a.pos.z + d);
+  const dx = _eye.x - _head.x, dz = _eye.z - _head.z, dl = Math.hypot(dx, dz) || 1;
+  _look.set(_head.x + (dx / dl) * 0.22, _head.y - 0.16, _head.z + (dz / dl) * 0.22);
+  const sh = S.shake * 0.05, r = () => Math.random() * 2 - 1;
+  camera.position.set(_eye.x + r() * sh, _eye.y + r() * sh, _eye.z + r() * sh * 0.5);
+  camera.up.set(0, 1, 0);
+  camera.lookAt(_look);
+  camera.rotateZ(S.roll + r() * sh * 0.3);
+  const punch = t < 0.09 ? t / 0.09 : Math.max(0, 1 - (t - 0.09) / 0.8);
+  camera.fov = GAME_FOV - 22 * punch;
+  camera.updateProjectionMatrix();
+  const fx = pipeline.fx;
+  fx.uRed.value = S.red * 0.45; fx.uWhite.value = S.white; fx.uFade.value = S.black;
+  fx.uDistort.value = S.distort; fx.uCA.value = 0.0028 + S.red * 0.01;
+  if (t > SCARE_LEN) endScare();
+}
+
 // ---------------------------------------------------------------- loop
 let time = 0;
 function step(dt) {
@@ -269,11 +365,12 @@ function step(dt) {
     // the nightlight's slow breathing glow, and (if on) your own sound every few seconds
     if ((nightT -= d) <= 0) { nightT = 2.4; pulses.emit({ x: -2.5, y: 0.3, z: 1.5, radius: 6.5, strength: 0.42, color: PULSE.WORLD, speed: 4, linger: 1.8, euclid: true }); }
     if (view.autoSounds && (clapT -= d) <= 0) { clapT = 3.2; clap(); }
+    if (scare) updateScare(d);
   }
   pulses.update(view.paused ? 0 : dt * view.speed);
   shared.uTime.value = time;
   applyLight();
-  controls.update();
+  if (!scare) controls.update();
   pipeline.render(scene, camera, time, dt);
 }
 let last = performance.now();
@@ -286,7 +383,7 @@ function frame(now) {
 if (!manual) requestAnimationFrame(frame);
 // for headless checks: ?manual, then __viewer.step(seconds) and a screenshot
 window.__viewer = {
-  ready, view, actors, pulses, clap,
+  ready, view, actors, pulses, clap, jumpscare,
   step: (sec, fps = 30) => { for (let i = 0; i < Math.round(sec * fps); i++) step(1 / fps); },
   set: (o) => { Object.assign(view, o); applyTab(); },
   anim: (name) => { for (const a of [oldHush, newHush, thimble]) if (a && (HUSH_ANIMS[name] && a !== thimble || THIMBLE_ANIMS[name] && a === thimble)) a.anim = name; renderPanel(); },
@@ -374,9 +471,10 @@ function renderPanel() {
       el('button', { class: view.light === 'game' ? 'on' : '', onclick: () => { view.light = 'game'; renderPanel(); } }, 'Game look'),
       el('button', { class: view.light === 'lit' ? 'on' : '', onclick: () => { view.light = 'lit'; renderPanel(); } }, 'Lit'),
       el('button', { onclick: clap }, 'Make a sound'),
+      el('button', { class: scare ? 'on' : '', onclick: jumpscare }, 'Jumpscare (your view)'),
       el('label', {}, Object.assign(el('input', { type: 'checkbox' }), { checked: view.autoSounds, onchange: (e) => { view.autoSounds = e.target.checked; } }), 'Sounds on their own'),
       view.light === 'lit' ? slider('Light', 0.1, 1, 0.05, view.ambient, (v) => { view.ambient = v; }) : null),
-    el('p', { class: 'muted' }, 'Drag to orbit, scroll to zoom, right-drag to pan. Game look is dark and lit only by sound: his footsteps (red), your sound every few seconds (white), the nightlight (amber).'),
+    el('p', { class: 'muted' }, 'Drag to orbit, scroll to zoom, right-drag to pan. Game look is dark and lit only by sound: his footsteps (red), your sound every few seconds (white), the nightlight (amber). Jumpscare plays his grab as you would see it in the game (with sound), then hands the camera back.'),
     el('h2', {}, 'Animation'),
     el('div', { class: 'anims' }, Object.entries(anims).map(([k, a]) => el('button', { class: k === curAnim ? 'on' : '', onclick: () => { window.__viewer.anim(k); } }, a.label))),
     el('div', { class: 'ctl' },
