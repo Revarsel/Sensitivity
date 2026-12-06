@@ -484,7 +484,23 @@ export function switchPlate(b, M) {
 
 export function windowFrame(b, M, w, h, opts = {}) {
   // local: centred at window centre, wall plane at z=0, faces +z (interior)
-  const t = 0.06, depth = opts.depth ?? 0.2;
+  // opts.parts: 'frame' (trim and sash: the house's shell), 'dressing' (glass and curtains), or all
+  const t = 0.06, depth = opts.depth ?? 0.2, parts = opts.parts || 'all';
+  if (parts !== 'dressing') windowSash(b, M, w, h, t, depth);
+  if (parts === 'frame') return;
+  b.box(M.windowGlass, -w / 2 + t, -h / 2 + t, -depth / 2, w / 2 - t, h / 2 - t, -depth / 2 + 0.006);
+  if (opts.curtains) {
+    const cm = opts.curtains;
+    b.cyl(M.brass, 0, h / 2 + 0.16, 0.12, 0.012, 0.012, w + 0.5, 8, 0, Math.PI / 2);
+    for (const s of [-1, 1]) {
+      for (let i = 0; i < 4; i++) {
+        b.cyl(cm, s * (w / 2 + 0.05 - i * 0.07), (h / 2 + 0.16) - (h + 0.4) / 2, 0.11 + (i % 2) * 0.02, 0.04, 0.05, h + 0.4, 8);
+      }
+    }
+  }
+}
+
+function windowSash(b, M, w, h, t, depth) {
   b.box(M.trim, -w / 2 - 0.08, -h / 2 - 0.04, 0.0, w / 2 + 0.08, -h / 2, 0.12);  // sill
   b.box(M.trim, -w / 2 - 0.08, -h / 2 - 0.12, 0, w / 2 + 0.08, -h / 2 - 0.04, 0.03);
   b.box(M.trim, -w / 2 - 0.08, h / 2, 0, w / 2 + 0.08, h / 2 + 0.08, 0.03);
@@ -497,16 +513,6 @@ export function windowFrame(b, M, w, h, opts = {}) {
   b.box(M.paintedWood, w / 2 - t, -h / 2, -depth / 2 - 0.02, w / 2, h / 2, -depth / 2 + 0.04);
   b.box(M.paintedWood, -w / 2, -0.025, -depth / 2 - 0.02, w / 2, 0.025, -depth / 2 + 0.04);
   b.box(M.paintedWood, -0.015, -h / 2, -depth / 2 - 0.01, 0.015, h / 2, -depth / 2 + 0.03);
-  b.box(M.windowGlass, -w / 2 + t, -h / 2 + t, -depth / 2, w / 2 - t, h / 2 - t, -depth / 2 + 0.006);
-  if (opts.curtains) {
-    const cm = opts.curtains;
-    b.cyl(M.brass, 0, h / 2 + 0.16, 0.12, 0.012, 0.012, w + 0.5, 8, 0, Math.PI / 2);
-    for (const s of [-1, 1]) {
-      for (let i = 0; i < 4; i++) {
-        b.cyl(cm, s * (w / 2 + 0.05 - i * 0.07), (h / 2 + 0.16) - (h + 0.4) / 2, 0.11 + (i % 2) * 0.02, 0.04, 0.05, h + 0.4, 8);
-      }
-    }
-  }
 }
 
 export function tree(b, M) {

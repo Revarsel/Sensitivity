@@ -1,0 +1,76 @@
+{
+  "about": [
+    "The house's layout: read by src/world/House.js (the game, and the code-built shell) and by tools/blender/house.py (the Blender shell, public/models/house.glb).",
+    "Game coordinates in metres: x east, y up, z south; the house spans x 0..17, z 0..14. Material names are keys of createMaterials() (src/world/Materials.js).",
+    "rooms: floor and ceiling boxes to the walls' centre lines, the floor's material and its footstep surface.",
+    "walls: along x ('x': z = at, x from..to) or along z ('z': x = at, z from..to), wallThickness thick, ceiling high; 'a' is the material of the -z (or -x) face, 'b' of the +z (or +x) face.",
+    "  openings: door, arch (a..b along the wall, open from the floor to top) or window (wall below sill and above top); noTrimA / noTrimB: no baseboard, crown or casing on that face (outside).",
+    "skins: a wall face re-papered for one room (side +1 the +z/+x face, -1 the -z/-x face), between baseboard and crown; holes [a, b, bottom, top].",
+    "windows: frames and sashes on the inside face (face: the way the inside faces, s n e w), glass, and curtains of that material if any.",
+    "doors: the swinging doors (Door.js): hinge hx, hz; quarterTurns: baseRot in quarter turns; ref: the House property naming it.",
+    "exterior: plain boxes [x0, y0, z0, x1, y1, z1] (the ground, the porch)."
+  ],
+  "ceiling": 2.7,
+  "wallThickness": 0.16,
+  "rooms": [
+    {"name": "Diane’s bedroom", "x0": 0, "z0": 0, "x1": 6.5, "z1": 5, "floor": "carpetMom", "surface": "carpet"},
+    {"name": "Bathroom", "x0": 6.5, "z0": 0, "x1": 10, "z1": 5, "floor": "tile", "surface": "tile"},
+    {"name": "June’s room", "x0": 10, "z0": 0, "x1": 17, "z1": 5, "floor": "carpetJune", "surface": "carpet"},
+    {"name": "Hallway", "x0": 0, "z0": 5, "x1": 17, "z1": 7, "floor": "floorWood", "surface": "wood"},
+    {"name": "Living room", "x0": 0, "z0": 7, "x1": 6.5, "z1": 14, "floor": "carpet", "surface": "carpet"},
+    {"name": "Foyer", "x0": 6.5, "z0": 7, "x1": 10, "z1": 14, "floor": "floorWood", "surface": "wood"},
+    {"name": "Kitchen", "x0": 10, "z0": 7, "x1": 17, "z1": 14, "floor": "tile", "surface": "tile"}
+  ],
+  "walls": [
+    {"axis": "x", "at": 0, "from": 0, "to": 17, "a": "siding", "b": "wallpaperMom", "openings": [{"kind": "window", "a": 4.75, "b": 6.0, "sill": 0.9, "top": 2.1}, {"kind": "window", "a": 8.75, "b": 9.5, "sill": 1.4, "top": 2.05}, {"kind": "window", "a": 13.0, "b": 14.5, "sill": 0.9, "top": 2.1}], "noTrimA": true},
+    {"axis": "x", "at": 14, "from": 0, "to": 17, "a": "wallpaperLiving", "b": "siding", "openings": [{"kind": "window", "a": 4.0, "b": 5.5, "sill": 0.9, "top": 2.1}, {"kind": "door", "a": 7.75, "b": 8.75, "top": 2.12}, {"kind": "window", "a": 12.5, "b": 13.75, "sill": 1.1, "top": 2.1}], "noTrimB": true},
+    {"axis": "z", "at": 0, "from": 0, "to": 14, "a": "siding", "b": "wallpaperMom", "openings": [], "noTrimA": true},
+    {"axis": "z", "at": 17, "from": 0, "to": 14, "a": "wallpaperJune", "b": "siding", "openings": [{"kind": "window", "a": 1.75, "b": 3.25, "sill": 0.8, "top": 2.05}, {"kind": "door", "a": 8.0, "b": 9.0, "top": 2.1}, {"kind": "door", "a": 11.75, "b": 12.75, "top": 2.1}], "noTrimB": true},
+    {"axis": "x", "at": 5, "from": 0, "to": 6.5, "a": "wallpaperMom", "b": "wallpaperHall", "openings": [{"kind": "door", "a": 4.0, "b": 5.0, "top": 2.1}]},
+    {"axis": "x", "at": 5, "from": 6.5, "to": 10, "a": "wallTile", "b": "wallpaperHall", "openings": [{"kind": "door", "a": 7.5, "b": 8.5, "top": 2.1}]},
+    {"axis": "x", "at": 5, "from": 10, "to": 17, "a": "wallpaperJune", "b": "wallpaperHall", "openings": [{"kind": "door", "a": 11.5, "b": 12.5, "top": 2.1}]},
+    {"axis": "x", "at": 7, "from": 0, "to": 6.5, "a": "wallpaperHall", "b": "wallpaperLiving", "openings": [{"kind": "door", "a": 2.5, "b": 3.5, "top": 2.1}]},
+    {"axis": "x", "at": 7, "from": 6.5, "to": 10, "a": "wallpaperHall", "b": "wallpaperHall", "openings": [{"kind": "arch", "a": 7.0, "b": 9.5, "top": 2.3}]},
+    {"axis": "x", "at": 7, "from": 10, "to": 17, "a": "wallpaperHall", "b": "wallpaperKitchen", "openings": [{"kind": "door", "a": 13.5, "b": 14.5, "top": 2.1}]},
+    {"axis": "z", "at": 6.5, "from": 0, "to": 5, "a": "wallpaperMom", "b": "wallTile", "openings": []},
+    {"axis": "z", "at": 10, "from": 0, "to": 5, "a": "wallTile", "b": "wallpaperJune", "openings": []},
+    {"axis": "z", "at": 6.5, "from": 7, "to": 14, "a": "wallpaperLiving", "b": "wallpaperHall", "openings": [{"kind": "arch", "a": 9.25, "b": 11.25, "top": 2.3}]},
+    {"axis": "z", "at": 10, "from": 7, "to": 14, "a": "wallpaperHall", "b": "wallpaperKitchen", "openings": [{"kind": "arch", "a": 9.25, "b": 11.25, "top": 2.3}]}
+  ],
+  "skins": [
+    {"axis": "x", "at": 0, "from": 6.5, "to": 10, "mat": "wallTile", "side": 1, "holes": []},
+    {"axis": "x", "at": 0, "from": 10, "to": 17, "mat": "wallpaperJune", "side": 1, "holes": [[13.0, 14.5, 0.9, 2.1]]},
+    {"axis": "x", "at": 14, "from": 6.5, "to": 10, "mat": "wallpaperHall", "side": -1, "holes": [[7.75, 8.75, 0, 2.12]]},
+    {"axis": "x", "at": 14, "from": 10, "to": 17, "mat": "wallpaperKitchen", "side": -1, "holes": [[12.5, 13.75, 1.1, 2.1]]},
+    {"axis": "z", "at": 0, "from": 5, "to": 7, "mat": "wallpaperHall", "side": 1, "holes": []},
+    {"axis": "z", "at": 0, "from": 7, "to": 14, "mat": "wallpaperLiving", "side": 1, "holes": []},
+    {"axis": "z", "at": 17, "from": 5, "to": 7, "mat": "wallpaperHall", "side": -1, "holes": []},
+    {"axis": "z", "at": 17, "from": 7, "to": 14, "mat": "wallpaperKitchen", "side": -1, "holes": [[8.0, 9.0, 0, 2.1], [11.75, 12.75, 0, 2.1]]}
+  ],
+  "windows": [
+    {"x": 5.375, "z": 0, "w": 1.25, "h": 1.2, "sill": 0.9, "face": "s", "curtains": "fabricGreen"},
+    {"x": 9.125, "z": 0, "w": 0.75, "h": 0.65, "sill": 1.4, "face": "s", "curtains": null},
+    {"x": 13.75, "z": 0, "w": 1.5, "h": 1.2, "sill": 0.9, "face": "s", "curtains": "fabricPink"},
+    {"x": 4.75, "z": 14, "w": 1.5, "h": 1.2, "sill": 0.9, "face": "n", "curtains": "fabricRed"},
+    {"x": 13.125, "z": 14, "w": 1.25, "h": 1.0, "sill": 1.1, "face": "n", "curtains": null},
+    {"x": 17, "z": 2.5, "w": 1.5, "h": 1.25, "sill": 0.8, "face": "w", "curtains": "fabricPink"}
+  ],
+  "doors": [
+    {"ref": "doorFront", "name": "Front door", "opening": [7.75, 14, 8.75, 14], "hx": 7.79, "hz": 14, "quarterTurns": 0, "openSign": 1, "angle": 1.4, "exterior": true, "height": 2.08, "width": 0.92},
+    {"ref": "doorLiving", "name": "Door", "opening": [2.5, 7, 3.5, 7], "hx": 2.54, "hz": 7, "quarterTurns": 0, "openSign": -1, "angle": 1.2},
+    {"ref": "doorKitchen", "name": "Door", "opening": [13.5, 7, 14.5, 7], "hx": 14.46, "hz": 7, "quarterTurns": 2, "openSign": 1, "angle": 1.5},
+    {"ref": "doorMom", "name": "Diane’s door", "opening": [4.0, 5, 5.0, 5], "hx": 4.96, "hz": 5, "quarterTurns": 2, "openSign": -1, "angle": 0.35},
+    {"ref": "doorBath", "name": "Bathroom door", "opening": [7.5, 5, 8.5, 5], "hx": 7.54, "hz": 5, "quarterTurns": 0, "openSign": 1, "angle": 0.5},
+    {"ref": "doorJune", "name": "June’s door", "opening": [11.5, 5, 12.5, 5], "hx": 11.54, "hz": 5, "quarterTurns": 0, "openSign": 1, "angle": 0, "locked": true, "note": true, "lockedText": "Locked. A note is taped to the door."},
+    {"ref": "doorBasement", "name": "Basement door", "opening": [17, 8.0, 17, 9.0], "hx": 17, "hz": 8.04, "quarterTurns": -1, "openSign": 1, "angle": 0, "locked": true, "note": true, "hushCanOpen": false, "lockedText": "Nailed shut from this side."},
+    {"ref": "doorBack", "name": "Back door", "opening": [17, 11.75, 17, 12.75], "hx": 17, "hz": 11.79, "quarterTurns": -1, "openSign": -1, "angle": 0, "locked": true, "exterior": true, "window": true, "lockedText": "Locked. The key isn’t here."}
+  ],
+  "exterior": [
+    {"what": "ground", "mat": "ground", "box": [-12, -0.12, -12, 30, -0.06, 28]},
+    {"what": "porch floor", "mat": "floorWood", "box": [6.6, -0.06, 14.08, 10.0, 0.0, 15.8]},
+    {"what": "porch post", "mat": "paintedWood", "box": [6.64, 0, 15.6, 6.76, 2.6, 15.72]},
+    {"what": "porch post", "mat": "paintedWood", "box": [9.84, 0, 15.6, 9.96, 2.6, 15.72]},
+    {"what": "porch roof", "mat": "paintedWood", "box": [6.5, 2.55, 14.08, 10.1, 2.68, 15.9]},
+    {"what": "step", "mat": "floorWood", "box": [7.4, -0.12, 15.8, 9.2, -0.06, 16.3]}
+  ]
+}

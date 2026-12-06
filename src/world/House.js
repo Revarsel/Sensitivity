@@ -4,9 +4,14 @@ import { Door } from './Door.js';
 import * as P from './props.js';
 import { SoundField } from '../render/SoundField.js';
 import { dustMaterial } from '../render/RevealMaterial.js';
+import LAYOUT from './layout.json';
 
-export const CEIL = 2.7;
-const T = 0.16; // wall thickness
+// The layout (rooms, walls and their openings, skins, windows, doors, porch) is data in layout.json,
+// shared with the Blender build (tools/blender/house.py). The structure built from it (floors, ceilings,
+// walls, trim, window frames, porch, ground: the shell) goes in its own Builder, `sb`, so it can be
+// swapped for the Blender shell (house.glb) when that loads; furniture and the rest stay in `b`.
+export const CEIL = LAYOUT.ceiling;
+const T = LAYOUT.wallThickness;
 
 // Surfaces for footsteps
 export const SURF = { CARPET: 'carpet', WOOD: 'wood', TILE: 'tile', GLASS: 'glass', GRASS: 'grass', RUG: 'rug' };
@@ -16,6 +21,8 @@ export class House {
     this.M = M;
     this.root = new THREE.Group();
     this.b = new Builder();
+    this.sb = new Builder(); // the shell
+    this.sb.colliders = this.b.colliders; // (one list, in build order)
     this.field = new SoundField({ minX: -3, minZ: -3, sizeX: 23, sizeZ: 20, cell: 0.25 });
     this.doors = [];
     this.zones = [];
@@ -32,7 +39,7 @@ export class House {
   // ---------------------------------------------------------------- walls
   // Wall running along X at fixed z. matA faces -z side (north), matB faces +z (south)
   wallX(z, x0, x1, matA, matB, openings = [], opts = {}) {
-    const b = this.b, M = this.M;
+    const b = this.sb, M = this.M;
     const ext0 = x0 - T / 2 + 0.005, ext1 = x1 + T / 2 - 0.005;
     const ops = [...openings].sort((a, c) => a.a - c.a);
     const segs = [];
@@ -89,7 +96,7 @@ export class House {
 
   // Wall running along Z at fixed x. matA faces -x (west), matB faces +x (east)
   wallZ(x, z0, z1, matA, matB, openings = [], opts = {}) {
-    const b = this.b, M = this.M;
+    const b = this.sb, M = this.M;
     const ext0 = z0 - T / 2 + 0.005, ext1 = z1 + T / 2 - 0.005;
     const ops = [...openings].sort((a, c) => a.a - c.a);
     const segs = [];
@@ -141,7 +148,7 @@ export class House {
   }
 
   room(name, x0, z0, x1, z1, floorMat, surface) {
-    const b = this.b;
+    const b = this.sb;
     b.box(floorMat, x0, -0.05, z0, x1, 0, z1);
     b.box(this.M.plaster, x0, CEIL, z0, x1, CEIL + 0.05, z1);
     this.zones.push({ x0, z0, x1, z1, surface, pri: 0 });
@@ -158,7 +165,9 @@ export class House {
     const rot = { s: 0, n: Math.PI, e: Math.PI / 2, w: -Math.PI / 2 }[face];
     // place frame on interior face of the wall
     const off = { s: [0, T / 2], n: [0, -T / 2], e: [T / 2, 0], w: [-T / 2, 0] }[face];
-    this.b.at(x + off[0], sill + h / 2, z + off[1], rot, () => P.windowFrame(this.b, this.M, w, h, { depth: T + 0.02, curtains }));
+    for (const [b, parts] of [[this.sb, 'frame'], [this.b, 'dressing']]) {
+      b.at(x + off[0], sill + h / 2, z + off[1], rot, () => P.windowFrame(b, this.M, w, h, { depth: T + 0.02, curtains, parts }));
+    }
   }
 
   door(o) {
@@ -178,77 +187,28 @@ export class House {
   build() {
     const M = this.M, b = this.b;
 
-    // ---------- rooms
-    this.room('Diane’s bedroom', 0, 0, 6.5, 5, M.carpetMom, SURF.CARPET);
-    this.room('Bathroom', 6.5, 0, 10, 5, M.tile, SURF.TILE);
-    this.room('June’s room', 10, 0, 17, 5, M.carpetJune, SURF.CARPET);
-    this.room('Hallway', 0, 5, 17, 7, M.floorWood, SURF.WOOD);
-    this.room('Living room', 0, 7, 6.5, 14, M.carpet, SURF.CARPET);
-    this.room('Foyer', 6.5, 7, 10, 14, M.floorWood, SURF.WOOD);
-    this.room('Kitchen', 10, 7, 17, 14, M.tile, SURF.TILE);
-
-    // ---------- exterior walls
-    const W = (a, b2, kind = 'window', sill = 0.9, top = 2.1) => ({ a, b: b2, kind, sill, top });
-    const D = (a, b2, top = 2.1) => ({ a, b: b2, kind: 'door', top });
-    const A = (a, b2, top = 2.3) => ({ a, b: b2, kind: 'arch', top });
-
-    // north z=0 : Diane window, bath window, June window
-    this.wallX(0, 0, 17, M.siding, M.wallpaperMom, [W(4.75, 6.0), W(8.75, 9.5, 'window', 1.4, 2.05), W(13.0, 14.5)], { noTrimA: true });
-    // re-skin interior faces per room for north wall: draw thin overlays
-    this.skinX(0, 6.5, 10, M.wallTile, +1);
-    this.skinX(0, 10, 17, M.wallpaperJune, +1, [[13.0, 14.5, 0.9, 2.1]]);
-    // south z=14
-    this.wallX(14, 0, 17, M.wallpaperLiving, M.siding, [W(4.0, 5.5), D(7.75, 8.75, 2.12), W(12.5, 13.75, 'window', 1.1, 2.1)], { noTrimB: true });
-    this.skinX(14, 6.5, 10, M.wallpaperHall, -1, [[7.75, 8.75, 0, 2.12]]);
-    this.skinX(14, 10, 17, M.wallpaperKitchen, -1, [[12.5, 13.75, 1.1, 2.1]]);
-    // west x=0
-    this.wallZ(0, 0, 14, M.siding, M.wallpaperMom, [], { noTrimA: true });
-    this.skinZ(0, 5, 7, M.wallpaperHall, +1);
-    this.skinZ(0, 7, 14, M.wallpaperLiving, +1);
-    // east x=17 : June window (holdout), basement door, back door
-    this.wallZ(17, 0, 14, M.wallpaperJune, M.siding, [W(1.75, 3.25, 'window', 0.8, 2.05), D(8.0, 9.0), D(11.75, 12.75)], { noTrimB: true });
-    this.skinZ(17, 5, 7, M.wallpaperHall, -1);
-    this.skinZ(17, 7, 14, M.wallpaperKitchen, -1, [[8.0, 9.0, 0, 2.1], [11.75, 12.75, 0, 2.1]]);
-
-    // ---------- interior walls
-    // z=5 north rooms | hallway
-    this.wallX(5, 0, 6.5, M.wallpaperMom, M.wallpaperHall, [D(4.0, 5.0)]);
-    this.wallX(5, 6.5, 10, M.wallTile, M.wallpaperHall, [D(7.5, 8.5)]);
-    this.wallX(5, 10, 17, M.wallpaperJune, M.wallpaperHall, [D(11.5, 12.5)]);
-    // z=7 hallway | south rooms
-    this.wallX(7, 0, 6.5, M.wallpaperHall, M.wallpaperLiving, [D(2.5, 3.5)]);
-    this.wallX(7, 6.5, 10, M.wallpaperHall, M.wallpaperHall, [A(7.0, 9.5)]);
-    this.wallX(7, 10, 17, M.wallpaperHall, M.wallpaperKitchen, [D(13.5, 14.5)]);
-    // x=6.5 / x=10 dividers
-    this.wallZ(6.5, 0, 5, M.wallpaperMom, M.wallTile);
-    this.wallZ(10, 0, 5, M.wallTile, M.wallpaperJune);
-    this.wallZ(6.5, 7, 14, M.wallpaperLiving, M.wallpaperHall, [A(9.25, 11.25)]);
-    this.wallZ(10, 7, 14, M.wallpaperHall, M.wallpaperKitchen, [A(9.25, 11.25)]);
-
-    // ---------- windows (frames, glass, curtains)
-    this.windowAt(5.375, 0, 1.25, 1.2, 0.9, 's', M.fabricGreen);
-    this.windowAt(9.125, 0, 0.75, 0.65, 1.4, 's');
-    this.windowAt(13.75, 0, 1.5, 1.2, 0.9, 's', M.fabricPink);
-    this.windowAt(4.75, 14, 1.5, 1.2, 0.9, 'n', M.fabricRed);
-    this.windowAt(13.125, 14, 1.25, 1.0, 1.1, 'n');
-    this.windowAt(17, 2.5, 1.5, 1.25, 0.8, 'w', M.fabricPink);
-
-    // ---------- doors
-    this.doorFront = this.door({ name: 'Front door', opening: [7.75, 14, 8.75, 14], hx: 7.79, hz: 14, baseRot: 0, openSign: 1, angle: 1.4, exterior: true, height: 2.08, width: 0.92 });
-    this.doorFront.fixedSign = true;
-    this.doorLiving = this.door({ name: 'Door', opening: [2.5, 7, 3.5, 7], hx: 2.54, hz: 7, baseRot: 0, openSign: -1, angle: 1.2 });
-    this.doorKitchen = this.door({ name: 'Door', opening: [13.5, 7, 14.5, 7], hx: 14.46, hz: 7, baseRot: Math.PI, openSign: 1, angle: 1.5 });
-    this.doorMom = this.door({ name: 'Diane’s door', opening: [4.0, 5, 5.0, 5], hx: 4.96, hz: 5, baseRot: Math.PI, openSign: -1, angle: 0.35 });
-    this.doorBath = this.door({ name: 'Bathroom door', opening: [7.5, 5, 8.5, 5], hx: 7.54, hz: 5, baseRot: 0, openSign: 1, angle: 0.5 });
-    this.doorJune = this.door({ name: 'June’s door', opening: [11.5, 5, 12.5, 5], hx: 11.54, hz: 5, baseRot: 0, openSign: 1, angle: 0, locked: true, note: true, lockedText: 'Locked. A note is taped to the door.' });
-    this.doorBasement = this.door({ name: 'Basement door', opening: [17, 8.0, 17, 9.0], hx: 17, hz: 8.04, baseRot: -Math.PI / 2, openSign: 1, angle: 0, locked: true, note: true, hushCanOpen: false, lockedText: 'Nailed shut from this side.' });
-    this.doorBack = this.door({ name: 'Back door', opening: [17, 11.75, 17, 12.75], hx: 17, hz: 11.79, baseRot: -Math.PI / 2, openSign: -1, angle: 0, locked: true, exterior: true, window: true, lockedText: 'Locked. The key isn’t here.' });
-    for (const d of this.doors) d.fixedSign = true;
+    const L = LAYOUT;
+    for (const r of L.rooms) this.room(r.name, r.x0, r.z0, r.x1, r.z1, M[r.floor], r.surface);
+    for (const w of L.walls) {
+      const opts = { noTrimA: !!w.noTrimA, noTrimB: !!w.noTrimB };
+      if (w.axis === 'x') this.wallX(w.at, w.from, w.to, M[w.a], M[w.b], w.openings, opts);
+      else this.wallZ(w.at, w.from, w.to, M[w.a], M[w.b], w.openings, opts);
+    }
+    for (const k of L.skins) {
+      if (k.axis === 'x') this.skinX(k.at, k.from, k.to, M[k.mat], k.side, k.holes);
+      else this.skinZ(k.at, k.from, k.to, M[k.mat], k.side, k.holes);
+    }
+    for (const w of L.windows) this.windowAt(w.x, w.z, w.w, w.h, w.sill, w.face, w.curtains ? M[w.curtains] : undefined);
+    for (const { ref, quarterTurns, ...o } of L.doors) {
+      this[ref] = this.door({ ...o, baseRot: quarterTurns * Math.PI / 2 });
+      this[ref].fixedSign = true;
+    }
 
     this.furnish();
     this.exterior();
 
-    this.meshes = b.build(this.root);
+    this.shellMeshes = this.sb.build(this.root);
+    this.meshes = [...this.shellMeshes, ...b.build(this.root)]; // (raycast targets)
     this.colliders = b.colliders;
     this.addDust();
   }
@@ -259,10 +219,10 @@ export class House {
     const z0 = Math.min(zz, zz + side * 0.004), z1 = Math.max(zz, zz + side * 0.004);
     const spans = this._spans(x0, x1, holes);
     for (const [a, c, h] of spans) {
-      if (!h) this.b.box(mat, a, 0.13, z0, c, CEIL - 0.1, z1);
+      if (!h) this.sb.box(mat, a, 0.13, z0, c, CEIL - 0.1, z1);
       else {
-        if (h[2] > 0.13) this.b.box(mat, a, 0.13, z0, c, h[2], z1);
-        this.b.box(mat, a, h[3], z0, c, CEIL - 0.1, z1);
+        if (h[2] > 0.13) this.sb.box(mat, a, 0.13, z0, c, h[2], z1);
+        this.sb.box(mat, a, h[3], z0, c, CEIL - 0.1, z1);
       }
     }
   }
@@ -271,10 +231,10 @@ export class House {
     const x0 = Math.min(xx, xx + side * 0.004), x1 = Math.max(xx, xx + side * 0.004);
     const spans = this._spans(z0, z1, holes);
     for (const [a, c, h] of spans) {
-      if (!h) this.b.box(mat, x0, 0.13, a, x1, CEIL - 0.1, c);
+      if (!h) this.sb.box(mat, x0, 0.13, a, x1, CEIL - 0.1, c);
       else {
-        if (h[2] > 0.13) this.b.box(mat, x0, 0.13, a, x1, h[2], c);
-        this.b.box(mat, x0, h[3], a, x1, CEIL - 0.1, c);
+        if (h[2] > 0.13) this.sb.box(mat, x0, 0.13, a, x1, h[2], c);
+        this.sb.box(mat, x0, h[3], a, x1, CEIL - 0.1, c);
       }
     }
   }
@@ -446,12 +406,7 @@ export class House {
 
   exterior() {
     const M = this.M, b = this.b;
-    b.box(M.ground, -12, -0.12, -12, 30, -0.06, 28);
-    // porch
-    b.box(M.floorWood, 6.6, -0.06, 14.08, 10.0, 0.0, 15.8);
-    for (const x of [6.7, 9.9]) b.box(M.paintedWood, x - 0.06, 0, 15.6, x + 0.06, 2.6, 15.72);
-    b.box(M.paintedWood, 6.5, 2.55, 14.08, 10.1, 2.68, 15.9);
-    b.box(M.floorWood, 7.4, -0.12, 15.8, 9.2, -0.06, 16.3);
+    for (const e of LAYOUT.exterior) this.sb.box(M[e.mat], ...e.box); // the ground and the porch
     // tree + swing outside June's window, fence
     b.at(19.4, 0, 3.6, 0.4, () => P.tree(b, M));
     b.at(-2.5, 0, -2.2, 0, () => P.fencePost(b, M, 22.0));
