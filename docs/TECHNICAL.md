@@ -98,7 +98,8 @@ Other visual pieces:
 - **Breath (Space):** within 4.5 m of Mr. Hush your breathing is audible to him. Hold it (about 6.5 s, or 12 s while hidden). Running out makes you gasp, which he hears, and your vision tunnels as you near passing out.
 - **Interact** is the left mouse button by default (rebindable, also to a keyboard key). Mouse buttons are bindable like keys (`Mouse0/1/2`) and only count while the mouse is captured, so menu clicks never reach the game. Old saves still on E are moved to the click once.
 - **Doors:** tap interact to open fast and loud, or hold it to open slowly and quietly.
-- **Hiding:** wardrobe, linen closet, under the bed. The camera glides in and out instead of teleporting. Inside, the whole view is seen through the louvres (or from under the mattress) with a tight vignette, the house goes muffled (a low-pass filter on the world's sound), and you hear your own breathing and heartbeat up close; the heartbeat races as he comes near. Only your breathing gives you away: hold your breath while he checks and he leaves, even if he saw you get in (then he looks longer). Breathing near him sends him straight to your spot to check it.
+- **Hiding:** wardrobe, linen closet, under the bed. The camera glides in and out instead of teleporting. Inside, the whole view is seen through the louvres (or from under the mattress) with a tight vignette, the house goes muffled (a low-pass filter on the world's sound), and you hear your own breathing and heartbeat up close; the heartbeat races as he comes near. How he checks depends on how hard he's after you. Investigating a sound, he stops at the shut wardrobe or closet and listens: only your breathing gives you away, so holding your breath always works. Chasing you (he was hunting you just now), he opens it up, and may find you even holding your breath: no chance on Story, 12% on Normal, 25% on Hard, plus 15% (Normal) for each earlier time you hid in that spot, plus 40% if he heard you climb in, capped at 85%. He goes quiet and sniffs just before he reaches in. Breathing near him sends him straight to your spot to check it.
+- **Rubber ducks:** four squeaky ducks lie on the floor, scattered at random each time you start (in the house, away from walls, doorways and furniture, at least 4 m from you and 3 m apart). Stepping on one squeaks loudly (he hears it from 8 m; creeping, 2 m). Once your sound has shown you one, it is somewhere else by the time you come back: after its glow fades (4 to 12 s, never while you're within 3 m) it moves to another spot.
 - **Throwing:** pick up bottles and blocks and throw them as decoys. A throw only counts if the mouse press started during play, so clicking a menu button never throws. Clicking while aiming at something usable interacts instead of throwing, so you can open a door with a bottle in hand.
 - **Camera:** head bob (optional), a lean when strafing, fear sway, shake (position jitter plus a little random tilt; reduced to 30% by the *Reduce flashing* setting), and a "forced look" for grabs and cutscenes. Shake hits 1.6 at a jumpscare, and every tap while struggling shakes the view again.
 
@@ -114,6 +115,7 @@ Other visual pieces:
   - **Push-out:** every frame his body is pushed out of walls and furniture as a safety net for stumbles, corners and teleports.
   - **His chair:** Mom's armchair is stretched so he actually sits in it.
 - **Grab placement:** when he grabs you, he's always placed 1.15 m in front of you on a clear spot with no wall between. This keeps his face in view and the camera steady.
+- **Escaping a grab:** the first time he grabs you, you break free by tapping left and right in turn. After that the way out changes each time (never the same twice running): **shove his jaw** (it gapes open and snaps shut every 1.15 s, his face lit red each time it opens; press interact as it opens widest, three times; a press off the beat costs one) or **play dead** (he lifts you to his ear and listens; hold your breath at once and touch nothing else for 3.4 s). Difficulty widens or narrows the timing, and the death screen explains the one you failed.
 - **The jumpscare** (any grab, the holdout catch, and Thimble): the camera snaps to his face in about 0.1 s while he lunges from 0.9 m, lit red so his teeth fill the screen. For about 0.7 s the screen strobes, white and red flashes with single black frames between them, and every flash re-lights his face, warps the lens, jolts the camera sideways and adds to a heavy shake. The field of view punches in 22° and springs back within about a second while his head thrashes. The sound is layered rather than one note: a sub-bass slam, a sour metallic clang, a burst of noise and a glitching stutter, the scream on top, a scraping metal tail underneath, a click on each flash, and then your own heartbeat. *Reduce flashing* keeps one soft flash and no black frames; *Reduce sudden loud sounds* tames the audio.
 
 ---
@@ -138,6 +140,10 @@ Other visual pieces:
 
 ---
 
+
+### Tape voices
+- Each tape line has a wordless voice under its subtitle, made as it plays (`src/audio/TapeVoice.js`): one syllable per vowel group in the text, a buzz through three formant filters that glide between the vowels the text actually has, a click or a hiss at consonants, pauses at punctuation, pitch falling through the phrase (rising on a question, and sung lines following a lullaby melody), all through a cassette sound (a narrow band, soft saturation, wow and flutter). Each speaker has their own pitch, voice size and pace (June high and quick, Dr. Halloway low and slow, the announcer through a PA echo, the children as three voices). It fills about 88% of the subtitle's time.
+- **Recorded voice-over** drops in with no code change: a file at `public/voices/<tape>/<NN>.mp3` (or .ogg, .wav, .m4a) replaces that line's made-up voice, goes through the same cassette sound, and the subtitle waits for it to finish. `docs/VOICES.md` lists every line and its file name (regenerate it with `node tools/voice_script.mjs`). The sound test page plays every tape's voices.
 ## 8. Mr. Hush's behaviour
 
 | State | What he does |
@@ -146,7 +152,7 @@ Other visual pieces:
 | Wander | Humming, walking between rooms, drifting toward the room you're in. |
 | Investigate | Walks to a sound he heard. |
 | Search | Sniffs and looks around where he lost you. |
-| Check | Opens hiding spots, favouring ones you've used. If you're inside and not holding your breath, he finds you. |
+| Check | Goes to hiding spots, favouring ones you've used. Investigating, he listens at a spot shut; chasing, he opens it. Breathing inside always gets you found; chasing, he may find you anyway (see Hiding). |
 | Hunt | Fast (3.3 m/s, you run at 4.3). Tracks you while you're moving within 7 m. Freeze, creep or hide to break the trail. |
 | Grab | Holds you; tap A and D in turn to break free (4.6 s; about 4.3 taps a second is enough). |
 | Stunned | 2 s after you break free: he staggers and clutches his head. |
@@ -244,6 +250,8 @@ In a full-night bot test, a player pressing 2.2 keys a second and winding the mu
   - film grain;
   - four volume sliders;
   - subtitles and their size;
+  - text size: Small, Normal or Large (the whole interface also grows with the window: its height over 900 px, up to 2.4 times, so a 4K screen reads like 1080p);
+  - tape voices on or off;
   - reduce flashing;
   - reduce sudden loud sounds (jumpscares and stings play quieter and duller, and a limiter catches peaks);
   - difficulty: Story, Normal or Hard (his hearing, how easily he wakes, breath, the re-catch window, the struggle, and the holdout's window time, door push and Thimble's restlessness).

@@ -30,7 +30,8 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
    *Fix:* when squeezing, bend him over: drop the hips, add knee and hip bend, and tip the torso forward until his top is ≤ 2.05 m. Lower his standing height slightly, or slump his posture, so the ears stay under the ceiling. (S–M)
 2. **[Done] Long documents get cut off** at smaller window heights: the end of the police report (the red "taller than the door" stamp, the punchline) is clipped at 720p.
    *Fix:* scale the paper to fit the viewport height, or make it scroll with a visible "more below" cue. (S)
-3. **Close-up knocks still bloom heavily.** Knocking on a surface right in front of you fills the frame with white glow, even after the new limiter.
+3. **[Done] Close-up knocks still bloom heavily.** Knocking on a surface right in front of you fills the frame with white glow, even after the new limiter.
+   *Done:* no longer reproduces: measured 27 frames (0.3 to 1.2 m from a wall, a door, tile, June's room, the kitchen; 0.03 to 0.5 s after the knock): at most about 5% of the screen above 200/255 and almost none above 235. The glow limiter (GLOW_KNEE) fixed it; nothing changed.
    *Fix:* lower bloom strength a little (0.6 → ~0.48), or scale the knock's brightness by how close the surface is. (S)
 4. **[Done] Opening text overlaps.** The "The House" chapter card and the first hint ("Every sound you make shows you the world.") sit on top of each other mid-screen.
    *Fix:* delay the first hint until the card has faded (≥ 6.2 s), or move hints to their own lane (see #2). (S)
@@ -92,7 +93,8 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
     These keep tension without being unfair. (M)
 20. **Knock is free light.** With a 0.85 s cooldown it's the go-to flashlight.
     *Fix:* this is fine as a core verb. To keep tension, make repeated knocks in the same spot more attention-grabbing ("he learns the knocking"), or let the house answer with a delayed knock-back that scares. (S–M)
-21. **The struggle is the same every time** (mash A/D).
+21. **[Done] The struggle is the same every time** (mash A/D).
+   *Done:* three ways out: break free (tapping; always the first), shove the jaw (press interact as it opens widest, three times), play dead (hold your breath, touch nothing). They rotate, never the same twice running.
     *Fix:* vary it: alternate keys, a timing ring, or "look away" moments. Also vary the jumpscare (different growls, his head tilting, the jaw tearing wider). (M)
 22. **Inventory is only two items.** Fine for Chapter 1. Consider small optional pickups (matches with one flare of light, a toy that squeaks as a decoy) to deepen choices. (M)
 
@@ -105,13 +107,15 @@ A critical pass over Chapter 1. I went through the game in order (boot, menu, pr
 25. **[Done] Thimble needs more detail.** He now has a cracked, crazed porcelain face with a chipped cheek, an open mouth with teeth, glass eyes (one looking the wrong way), painted brows, lashes and rouge, chipped hair, a sailor cap, a glued-on head, chipped hands with a snapped finger, a torn stomach showing his stitched cloth body and stuffing, a wind-up key that turns on its own, and the Hushaby's "ear" inside him. His head turns toward you as he crawls.
 26. **Mr. Hush's grab could show more gore**, matching the tone you chose (FNAF plus some gore): wet stuffing from the torn mouth, the needles closing in, a smear on the lens. (M)
 27. **Breaking glass and bottles** could leave a lingering amber glint on the floor (it's already a loud floor zone), so players can see their own trap later. (S)
-28. **UI text is tiny at high resolutions.** The mono labels are 10–10.5 px.
+28. **[Done] UI text is tiny at high resolutions.** The mono labels are 10–10.5 px.
+   *Done:* the whole UI layer scales with the window height (1 at 900 px, up to 2.4) times a Text size setting (Small, Normal, Large).
     *Fix:* a UI scale setting (90–150%), or scale with viewport height. (S)
 
 ## 5. Audio
 
 29. **The mix hasn't been checked by human ears.** (Tool ready: `sounds.html`, a sound test page with notes you can copy out.) Everything is procedural and positioned with HRTF (good for headphones), but the relative loudness of footsteps, the humming, jumpscares and ambience needs a listening pass. Watch especially for very loud spikes. (M)
-30. **Tapes have no voices.** Subtitles over hiss work, but a filtered, wordless "voice texture" (formant-shaped noise following the subtitle rhythm) would sell them without recording anyone. Real voice acting would be better still (already on the "later" list). (M)
+30. **[Done] Tapes have no voices.** Subtitles over hiss work, but a filtered, wordless "voice texture" (formant-shaped noise following the subtitle rhythm) would sell them without recording anyone. Real voice acting would be better still (already on the "later" list). (M)
+   *Done:* a wordless voice texture per speaker under the subtitles (TapeVoice.js); recorded lines drop in at public/voices (docs/VOICES.md).
 31. **Evidence and story stingers.** A soft chime when an item lights up, a distinct sting when you collect a tape, a low swell when an objective changes. These help clarity too (#8). (S)
 32. **[Done] Hiding needs its own soundscape:** muffled world, louder heartbeat and breath (see #13). (S)
 33. **[Done] "Reduce sudden loud sounds" option.** A compressor or limiter on the jumpscare and death sting for players who need it, next to *Reduce flashing*. (S)

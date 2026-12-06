@@ -34,10 +34,10 @@ Use a desktop browser with WebGL2 (Chrome, Edge, Firefox or Safari 16+). Headpho
 | Left click (aiming at nothing) | Throw a held bottle or block. Hold to throw harder |
 | Space | Hold your breath. When he's close he can hear you breathing |
 | Tab | Evidence (documents and tapes you've found) |
-| A / D, mashed | Break free when grabbed |
+| A / D, mashed | Break free when grabbed (later grabs may ask you to shove his jaw with the interact key as it opens, or play dead: hold Space and touch nothing) |
 | Esc | Pause, and Esc again to resume |
 
-Settings also has a **difficulty** (Story, Normal, Hard) and accessibility options (subtitles, reduce flashing, reduce sudden loud sounds).
+Settings also has a **difficulty** (Story, Normal, Hard) and accessibility options (subtitles, text size, reduce flashing, reduce sudden loud sounds, tape voices). Tapes play a made-up wordless voice under their subtitles; real recordings drop in at `public/voices/` (see `docs/VOICES.md`).
 
 All keys can be rebound in **Settings → Controls**, including interact (set it back to E if you prefer). Mouse buttons can be bound too.
 

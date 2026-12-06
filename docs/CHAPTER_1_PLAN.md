@@ -85,7 +85,7 @@ Surfaces scale noise: **carpet** is quiet, **wood** is normal, **tile** is loud,
 
 ### 4.3 Hazards that make noise
 - **Creaky boards** in the hallway creak *a beat after* you step on them. Crouch to soften them.
-- **Squeaky toys** on the floor squeak loudly if stepped on unless crouching.
+- **Squeaky toys** (rubber ducks) on the floor squeak loudly if stepped on unless crouching. They're scattered at random each start, and one moves elsewhere once your sound has shown it to you.
 - **Doors**: hold the interact key to open slowly and quietly, or tap it to swing the door open loudly.
 
 ### 4.4 Throwables
