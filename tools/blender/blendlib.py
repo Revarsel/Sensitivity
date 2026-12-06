@@ -332,9 +332,10 @@ def check(ob, allowed_islands):
         if os.environ.get('HUSH_DEBUG'):
             bm.faces.ensure_lookup_table()
             buckets = {}
+            mats = [m.name for m in ob.data.materials]
             for a, b in over:
                 c = ungame(bm.faces[a].calc_center_median())
-                k = (round(c.x, 1), round(c.y, 1), round(c.z, 1))
+                k = (round(c.x, 3), round(c.y, 3), round(c.z, 3), mats[bm.faces[a].material_index], mats[bm.faces[b].material_index])
                 buckets[k] = buckets.get(k, 0) + 1
             errors.append('  at: ' + str(sorted(buckets.items(), key=lambda t: -t[1])[:10]))
             isl = {}
@@ -367,3 +368,51 @@ def seg_dist(p, a, b):
     t = max(0.0, min(1.0, (p - a).dot(ab) / max(1e-9, ab.dot(ab))))
     return (p - (a + ab * t)).length
 
+
+
+def fix_four_face_edges(bm):
+    """After triangulating what the booleans leave, two polygons that share two corners can both pick
+    the same diagonal: an edge with four faces. Repair it: of the four triangles round it, the two that
+    came from one polygon (the most nearly coplanar pair, on opposite sides of the edge) get the other
+    diagonal of their quad instead. Returns how many were repaired."""
+    fixed = 0
+    for _ in range(4):
+        bad = [e for e in bm.edges if len(e.link_faces) == 4]
+        if not bad:
+            break
+        for e in bad:
+            if not e.is_valid or len(e.link_faces) != 4:
+                continue
+            u, v = e.verts
+            fs = list(e.link_faces)
+            third = {f: next(x for x in f.verts if x not in (u, v)) for f in fs}
+            axis = (v.co - u.co).normalized()
+            best = None
+            for i in range(4):
+                for j in range(i + 1, 4):
+                    a, b = third[fs[i]], third[fs[j]]
+                    # opposite sides of the edge, nearly coplanar
+                    pa = (a.co - u.co) - axis * (a.co - u.co).dot(axis)
+                    pb = (b.co - u.co) - axis * (b.co - u.co).dot(axis)
+                    if pa.length < 1e-12 or pb.length < 1e-12 or pa.normalized().dot(pb.normalized()) > -0.2:
+                        continue
+                    if any(x.other_vert(a) is b for x in a.link_edges):
+                        continue  # the other diagonal exists already
+                    score = abs(fs[i].normal.dot(fs[j].normal))
+                    if best is None or score > best[0]:
+                        best = (score, fs[i], fs[j], a, b)
+            if not best:
+                continue
+            _, f1, f2, a, b = best
+            mat, smooth = f1.material_index, f1.smooth
+            # keep the winding of f1: (u, v, a) or (v, u, a)
+            order = [x for x in f1.verts]
+            k = order.index(a)
+            p, q = order[(k + 1) % 3], order[(k + 2) % 3]  # the edge, in f1's order after a
+            bm.faces.remove(f1)
+            bm.faces.remove(f2)
+            for tri in ((a, p, b), (a, b, q)):
+                nf = bm.faces.new(tri)
+                nf.material_index, nf.smooth = mat, smooth
+            fixed += 1
+    return fixed

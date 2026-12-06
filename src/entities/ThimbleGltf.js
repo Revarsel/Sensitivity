@@ -12,8 +12,8 @@ import { revealMaterial } from '../render/RevealMaterial.js';
 
 /**
  * @param {object} spec name -> revealMaterial options (Thimble.matSpec), including `eye` and `hole`
- * @returns parts in Thimble.js's shape: { root, torso, neck, head, arms[{sh, el, s}], legs[{hp, kn, s}],
- *   key, listeners, mats (name -> material), eyeMat, holeMat }
+ * @returns parts in Thimble.js's shape: { root, torso, neck, head, arms[{sh, el, hd (the wrist), s}],
+ *   legs[{hp, kn, s}], key, listeners, mats (name -> material), eyeMat, holeMat, meshes (the skinned meshes) }
  */
 export async function loadThimbleModel(spec, url = 'models/thimble.glb') {
   const gltf = await new GLTFLoader().loadAsync(url);
@@ -33,9 +33,10 @@ export async function loadThimbleModel(spec, url = 'models/thimble.glb') {
   return {
     root: gltf.scene,
     torso: bone('torso'), neck: bone('neck'), head: bone('head'), key: bone('key'),
-    arms: [0, 1].map((i) => ({ sh: bone('sh' + i), el: bone('el' + i), s: i ? 1 : -1 })),
+    arms: [0, 1].map((i) => ({ sh: bone('sh' + i), el: bone('el' + i), hd: bone('hd' + i), s: i ? 1 : -1 })),
     legs: [0, 1].map((i) => ({ hp: bone('hp' + i), kn: bone('kn' + i), s: i ? 1 : -1 })),
     listeners: [bone('earBelly'), bone('earCheek')],
     mats, eyeMat: mats.eye, holeMat: mats.hole,
+    meshes: (() => { const out = []; gltf.scene.traverse((o) => { if (o.isSkinnedMesh) out.push(o); }); return out; })(),
   };
 }

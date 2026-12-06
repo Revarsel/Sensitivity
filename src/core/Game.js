@@ -32,6 +32,9 @@ const NEAR_GLOW = 0.07;
 // the jump scare's strobe: flash times in seconds (even = white, odd = red then a black frame)
 const SCARE_STROBE = [0, 0.09, 0.2, 0.33, 0.5, 0.72];
 
+// while a document is open: no movement or actions from the keys (the world still runs)
+const NO_INPUT = { act: () => false, actHit: () => false, actUp: () => false, is: () => false, codes: () => [] };
+
 export class Game {
   constructor(canvas, uiRoot) {
     this.canvas = canvas;
@@ -742,6 +745,7 @@ export class Game {
   // ================================================================ grabbed
   onHushGrab() {
     const pl = this.player;
+    if (this.docOpen) this.closeDoc(); // caught while reading: the page drops
     if (pl.hidden) {
       const s = pl.hidden;
       pl.hidden = null; pl.lookLimits = null; pl.fixedEyeY = null;
@@ -1145,15 +1149,17 @@ export class Game {
     const st = this.state;
     if (st === 'prologue') this.updatePrologue(dt);
 
-    const sim = !this.paused && !this.docOpen && ['play', 'holdout', 'cutscene', 'dead', 'menu'].includes(st);
+    // reading a document does not stop the world: Mr. Hush keeps coming (you just can't move or look
+    // while you read; if he grabs you, the document drops and the grab plays out)
+    const sim = !this.paused && ['play', 'holdout', 'cutscene', 'dead', 'menu'].includes(st);
     if (sim) {
       if (st === 'play' || st === 'holdout' || st === 'cutscene') {
-        if (this.player.mode !== 'grabbed' && this.player.mode !== 'locked') this.player.look(m.dx, m.dy, this.settings.sensitivity, this.settings.invertY);
-        this.player.update(dt, this.input, this.house.colliders, this.house.doors);
+        if (this.player.mode !== 'grabbed' && this.player.mode !== 'locked' && !this.docOpen) this.player.look(m.dx, m.dy, this.settings.sensitivity, this.settings.invertY);
+        this.player.update(dt, this.docOpen ? NO_INPUT : this.input, this.house.colliders, this.house.doors);
         this.pushFromHush();
-        if (st === 'play') this.updatePlayActions(dt);
+        if (st === 'play' && !this.docOpen) this.updatePlayActions(dt);
         if (st === 'holdout') this.holdout.update(dt);
-        if (st === 'play') this.interactions.update(dt);
+        if (st === 'play' && !this.docOpen) this.interactions.update(dt);
         if (st === 'cutscene') this.ui.setPrompt(null);
       } else if (st === 'menu') {
         this.updateMenuCamera(dt);
@@ -1170,7 +1176,7 @@ export class Game {
         this.cutT += dt;
         while (this.cutEvents.length && this.cutT >= this.cutEvents[0][0]) this.cutEvents.shift()[1]();
       }
-      this.throwables.update(dt, this.input);
+      this.throwables.update(dt, this.docOpen ? NO_INPUT : this.input);
       this.hush.update(dt);
       this.chapter.update(dt);
       for (const d of this.house.doors) if (d.update(dt)) this.house.field.setDoorClosed(d.id, d.isClosed);

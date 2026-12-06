@@ -268,7 +268,7 @@ class ThimbleActor {
       th.ph = (th.ph || 0) + dt * 0.6;
       this.rocker.rotation.x = Math.sin(this.t * (2.2 + this.agit * 4.5)) * (0.03 + this.agit * 0.1);
       th.tilt = 0.28 + Math.sin(this.t * 0.8) * 0.15;
-      th.pose(0, th.ph);
+      th.seatPose(); // (the game's: the Blender doll's hands on the armrests)
     } else {
       if (d.parent !== scene) scene.attach(d);
       d.rotation.set(0, 0, 0);
@@ -276,21 +276,24 @@ class ThimbleActor {
       th.headYaw = 0;
       th.tilt = 0.28 + Math.sin(this.t * 1.3) * 0.12;
       if (this.anim === 'climb') {
-        const k = 0.5 - 0.5 * Math.cos(this.t * 1.2);
-        const seat = this.rocker.localToWorld(new THREE.Vector3(0, 0.47, -0.04));
-        d.position.set(seat.x + k * 0.55, seat.y * (1 - k) + Math.sin(k * Math.PI) * 0.06, seat.z + k * 0.45);
-        d.rotation.y = this.rocker.rotation.y;
-        th.pose(k, th.ph = (th.ph || 0) + dt * 0.6);
+        // the game's climb (Thimble.climbAt): down over 3.8 s, a moment on all fours, back in his chair
+        const c = this.t % 5.2, k = Math.min(1, c / 3.8);
+        const land = this.rocker.localToWorld(new THREE.Vector3(0, 0, 0.67));
+        th.ph = (th.ph || 0) + dt * 0.6;
+        th.climbAt(k, land.x, land.z, this.rocker.rotation.y);
       } else if (this.anim === 'crawl') {
         const x = ((this.t * 0.42) % 3) - 1.5;
         d.position.set(x + ox, 0, 0.3);
         d.rotation.y = Math.PI / 2;
         th.ph = (th.ph || 0) + dt * 0.42 * 26;
-        th.pose(1, th.ph);
+        th.crawlPose(); // (the game's: hands and knees planted, stepping with the distance moved)
       } else if (this.anim === 'frozen') {
+        // you looked: he stops dead, nothing moves (not even his head)
         d.position.set(ox, 0, 0.3);
         d.rotation.y = 0.4;
-        th.pose(1, this.frozenPh);
+        th.tilt = 0.28;
+        th.ph = this.frozenPh;
+        th.crawlPose();
       } else if (this.anim === 'cling') {
         d.position.set(ox, 0.9, 0.3);
         th.ph = (th.ph || 0) + dt * 34;
@@ -299,7 +302,7 @@ class ThimbleActor {
       }
     }
     th.key.rotation.z -= dt * (0.3 + this.agit * 3.2) * (this.anim === 'frozen' ? 0 : 1);
-    th.updateListeners(dt, 1.2);
+    if (this.anim !== 'frozen') th.updateListeners(dt, 1.2);
     th.applyGlow(view.light === 'lit' ? 0 : 0.015 + 0.22 * this.agit);
   }
 }

@@ -50,6 +50,18 @@ AT = {}
 for n, p, o in BONES:
     AT[n] = (AT[p] if p else Vector((0, 0, 0))) + Vector(o)
 ARM_DIR = [(AT['el%d' % i] - AT['sh%d' % i]).normalized() for i in range(2)]
+# the forearms rest bent forward at the elbow, the hands on wrist bones (hd0/1: a hand laid flat on
+# something turns at the wrist); the palm faces forward, across the forearm
+ELBOW_BEND = 0.45
+FORE_DIR, PALM = [], []
+for i in range(2):
+    d = ARM_DIR[i]
+    zp = (Vector((0, 0, 1)) - d * d.z).normalized()
+    fd = (d * math.cos(ELBOW_BEND) + zp * math.sin(ELBOW_BEND)).normalized()
+    FORE_DIR.append(fd)
+    PALM.append((Vector((0, 0, 1)) - fd * fd.z).normalized())
+    BONES.append(('hd%d' % i, 'el%d' % i, None))
+    AT['hd%d' % i] = AT['el%d' % i] + fd * FORE
 H0 = AT['neck'] + Vector((0, 0.09, 0))  # the middle of his head
 
 L.init({
@@ -178,13 +190,14 @@ regions(torso, ['romper', 'stain'], lambda c, n: 1 if noise.noise(c * 30 + Vecto
 # ---------------------------------------------------------------- arms: romper sleeves, porcelain forearms
 arms = []
 for i, s in enumerate((-1, 1)):
-    sh, el, d = AT['sh%d' % i], AT['el%d' % i], ARM_DIR[i]
-    wrist = el + d * FORE
+    sh, el, d, fd = AT['sh%d' % i], AT['el%d' % i], ARM_DIR[i], FORE_DIR[i]
+    wrist = AT['hd%d' % i]
+    hand_q = Matrix((fd.cross(PALM[i]), fd, PALM[i])).transposed().to_quaternion()  # width, length, thickness
     arm = meta('Arm%d' % i, [
         ('ball', tuple(sh + Vector((-s * 0.012, 0.006, 0))), 0.031),  # the shoulder, sunk into the body
         *chain(tuple(sh), tuple(el), 0.023, 0.022, 0.01, 1.0),        # the sleeve
         *chain(tuple(el), tuple(wrist), 0.02, 0.016, 0.01, 1.0),       # porcelain forearm
-        ('ell', tuple(wrist + d * 0.026), (0.022, 0.032, 0.012), s * ARM_OUT),  # the hand
+        ('ell', tuple(wrist + fd * 0.026), (0.027, 0.032, 0.012), hand_q),  # the hand (wide enough that the outer fingers root inside it, not along its thin edge)
     ], res=0.003)
     remesh(arm, 0.0032, 3)
     decimate_to(arm, 1300)
@@ -250,18 +263,27 @@ for k in range(14):
     D.ball('glue', Matrix.Translation(G(math.cos(a) * 0.03, NECK_Y + j * 0.003, math.sin(a) * 0.03)), 0.0045 + abs(j) * 0.002, (1, 1, 0.8), 8)
 for a in (0.4, 2.2, 4.1):
     D.ball('glue', Matrix.Translation(G(math.cos(a) * 0.031, NECK_Y - 0.008, math.sin(a) * 0.031)), 0.0032, (0.8, 0.8, 2.2), 8)
-# a sailor's cap, pushed back and crooked, ribbon tails down the back of his head
-cap_q = Quaternion((1, 0, 0), -0.32) @ Quaternion((0, 0, 1), 0.28)
-cap_up = cap_q @ Vector((0, 1, 0))
-cap_at = AT['neck'] + Vector((0.012, 0.172, -0.022))
-cap_rot = G(*cap_up).to_track_quat('Z', 'Y').to_matrix().to_4x4()  # (Parts.cyl stands on Blender z)
-cap_m = lambda off: Matrix.Translation(G(*(cap_at + cap_up * off))) @ cap_rot
-D.cyl('collar', cap_m(0.016), 0.066, 0.061, 0.042, 24)   # crown
-D.cyl('collar', cap_m(-0.004), 0.075, 0.075, 0.014, 24)  # rolled brim
-D.cyl('romper', cap_m(0.006), 0.068, 0.067, 0.007, 24)   # band
+# a child's sailor cap, pushed back and crooked: a band fitted round his head (sunk into it a little, so
+# it sits on it), a wide flat crown on top with a red pompom, and two ribbon tails lying down the back
+# of his head from the band
+CAP_Q = Quaternion((1, 0, 0), -0.3) @ Quaternion((0, 0, 1), 0.24)
+CAP_UP = CAP_Q @ Vector((0, 1, 0))
+CAP_C = H0 + Vector((0, 0.01, -0.004))  # the cranium's middle
+cap_rot = G(*CAP_UP).to_track_quat('Z', 'Y').to_matrix().to_4x4()  # (Parts.cyl stands on Blender z)
+cap_m = lambda off: Matrix.Translation(G(*(CAP_C + CAP_UP * off))) @ cap_rot
+D.cyl('romper', cap_m(0.066), 0.066, 0.06, 0.024, 28)              # the band (navy), its foot inside the head
+D.ball('collar', cap_m(0.082), 1, (0.086, 0.086, 0.013), 24)       # the crown: wide and flat
+D.ball('lip', cap_m(0.097), 0.011, (1, 1, 0.8), 10, 0.15)          # the pompom
+back = -(CAP_Q @ Vector((0, 0, 1)))
 for s in (-1, 1):
-    p, n = surf(TREES['head'], (s * 0.013, H0.y + 0.015, H0.z - 0.4), (0, 0, 1))
-    put_box('romper', p, n, 0.011, 0.075, 0.003, G(s * 0.12, 1, 0), 0.0, -0.0)
+    pts = []
+    for k in range(3):  # down the back of his head, on its surface
+        q = CAP_C + CAP_UP * (0.058 - k * 0.03) + back * 0.4 + (CAP_Q @ Vector((s * 0.014 + s * k * 0.004, 0, 0)))
+        p, n = surf(TREES['head'], tuple(q), tuple(-back))
+        pts.append((p, n))
+    for (p, n), (p2, n2) in zip(pts, pts[1:]):
+        seg = p2 - p
+        D.box('romper', frame((p + p2) / 2 + (n + n2) * 0.0008, (n + n2).normalized(), seg), seg.length + 0.004, 0.011, 0.0028)
 # the collar: a broad sailor collar round his shoulders, the square flap down his back with two
 # stripes, and a knot at his throat with its tails
 D.cyl('collar', Matrix.Translation(G(0, 0.226, 0)), 0.098, 0.094, 0.018, 28)
@@ -276,18 +298,18 @@ for s in (-1, 1):
     put_box('romper', q, m, 0.012, 0.05, 0.005, G(s * 0.35, 1, 0), 0.0, 0.0)
 # stains on the porcelain hands, chipped fingertips, and one finger snapped off; cuffs at the sleeves
 for i, s in enumerate((-1, 1)):
-    d = ARM_DIR[i]
-    wrist = AT['el%d' % i] + d * FORE
-    side = Vector((math.cos(ARM_OUT), s * math.sin(ARM_OUT), 0))  # across the hand
+    d, pm = FORE_DIR[i], PALM[i]
+    wrist = AT['hd%d' % i]
+    side = d.cross(pm)  # across the hand
     for f in range(4):
-        base = wrist + d * 0.05 + side * ((f - 1.5) * 0.0105)
-        tip_dir = (d + side * ((f - 1.5) * 0.12) + Vector((0, 0, 0.12))).normalized()
+        base = wrist + d * 0.05 + side * ((f - 1.5) * 0.013)  # (apart: grazing fingers make bad polygons)
+        tip_dir = (d + side * ((f - 1.5) * 0.12) + pm * 0.04).normalized()  # (nearly straight: a hand laid flat lies on its palm)
         if s < 0 and f == 2:  # the snapped finger: a stub with a dark break
             D.tube('porcelain', [G(*(base - d * 0.006)), G(*(base + tip_dir * 0.014))], 0.0055, 6)
             D.ball('chip', Matrix.Translation(G(*(base + tip_dir * 0.016))), 0.0046, (1, 1, 0.6), 8)
             continue
         ln = 0.058 + (0.012 if f in (1, 2) else 0)
-        pts = [base - d * 0.006, base + tip_dir * ln * 0.5 + Vector((0, 0, 0.004)), base + tip_dir * ln + Vector((0, 0, 0.01))]
+        pts = [base - d * 0.006, base + tip_dir * ln + pm * 0.002]  # one straight piece (two nearly in line overlap almost exactly: bad booleans)
         D.tube('porcelain', [G(*q) for q in pts], 0.0052, 6)
         if (f + (1 if s > 0 else 0)) % 2 == 0:
             D.ball('chip', Matrix.Translation(G(*pts[-1])), 0.0042, (1, 1, 0.7), 8)
@@ -338,7 +360,7 @@ boolean(doll, 'UNION', coll=L.FUSE)
 
 # cuts: the open mouth, the chipped cheek, the torn stomach (and the split seam in the cloth below it)
 mouth_cut = cutter('Mouth', lambda c: c.ball('mouthIn', Matrix.Translation(G(*(MOUTH + Vector((0, -0.001, 0.004))))), 1, (0.0105, 0.012, 0.0055), 14))
-cheek_cut = cutter('Cheek', lambda c: c.ball('hole', Matrix.Translation(CHEEK_P), 0.0155, (1, 0.85, 0.7), 12, 0.3))
+cheek_cut = cutter('Cheek', lambda c: c.ball('hole', Matrix.Translation(CHEEK_P), 0.0155, (1, 0.85, 0.7), 14, 0.45))  # ragged
 belly_cut = cutter('Belly', lambda c: c.ball('cloth', frame(BELLY_P, BELLY_N), 1, (0.027, 0.035, 0.02), 14, 0.15))
 seam_cut = cutter('Seam', lambda c: c.ball('mouthIn', frame(BELLY_P - BELLY_N * 0.016, BELLY_N), 1, (0.006, 0.024, 0.012), 10))
 for cut in (mouth_cut, cheek_cut, belly_cut, seam_cut):
@@ -354,11 +376,7 @@ for o in EARP.objs:
     scene.collection.objects.unlink(o)
 T = Parts('In', IN)
 cn, bn = Vector(CHEEK_N), Vector(BELLY_N)
-for k in range(9):
-    a = k / 9 * math.tau + math.sin(k * 12.9898) * 0.15
-    f = frame(CHEEK_P, cn)
-    q = f @ Vector((math.cos(a) * 0.0155, math.sin(a) * 0.013, 0.0))
-    T.box('porcelain', frame(q - cn * 0.0008, cn, None, a + math.pi / 2), 0.006 + abs(math.sin(k * 7.1)) * 0.004, 0.0035, 0.0052)  # (standing a little proud: never flush)
+# (the chip's jagged rim is the ragged cut itself: separate rim pieces left pinched polygons there)
 fb = frame(BELLY_P, bn)
 for k in range(7):  # torn flaps of the romper, peeled back round the hole (just outside its edge, so
     # they never cross the cut wall at a grazing angle: that makes broken polygons)
@@ -389,6 +407,9 @@ if DEBUG:
 bmesh.ops.delete(bm, geom=[e for e in bm.edges if not e.link_faces], context='EDGES')
 bmesh.ops.delete(bm, geom=[v for v in bm.verts if not v.link_edges], context='VERTS')
 bmesh.ops.triangulate(bm, faces=bm.faces, quad_method='BEAUTY', ngon_method='BEAUTY')
+fixed = L.fix_four_face_edges(bm)
+if DEBUG:
+    print('  repaired %d four-face edges' % fixed)
 if DEBUG:
     for e in bm.edges:
         if len(e.link_faces) > 2:
@@ -412,10 +433,11 @@ SEG = {
 for i in range(2):
     sh, el = AT['sh%d' % i], AT['el%d' % i]
     SEG['sh%d' % i] = (sh, el)
-    SEG['el%d' % i] = (el, el + ARM_DIR[i] * (FORE + 0.1))
+    SEG['el%d' % i] = (el, AT['hd%d' % i])
+    SEG['hd%d' % i] = (AT['hd%d' % i], AT['hd%d' % i] + FORE_DIR[i] * 0.09)
     SEG['hp%d' % i] = (AT['hp%d' % i], AT['kn%d' % i])
     SEG['kn%d' % i] = (AT['kn%d' % i], AT['kn%d' % i] + Vector((0, -0.2, 0.01)))
-ALLOWED = {'torso': ['torso', 'hp0', 'hp1', 'sh0', 'sh1'], 'head': ['head', 'torso'], 'arm0': ['sh0', 'el0', 'torso'], 'arm1': ['sh1', 'el1', 'torso'],
+ALLOWED = {'torso': ['torso', 'hp0', 'hp1', 'sh0', 'sh1'], 'head': ['head', 'torso'], 'arm0': ['sh0', 'el0', 'hd0', 'torso'], 'arm1': ['sh1', 'el1', 'hd1', 'torso'],
            'leg0': ['hp0', 'kn0', 'torso'], 'leg1': ['hp1', 'kn1', 'torso']}
 for n, _, _ in BONES:
     doll.vertex_groups.new(name=n)

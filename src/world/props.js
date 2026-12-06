@@ -449,6 +449,10 @@ export function rockingChair(b, M) {
     b.box(M.wood, s * 0.24 - 0.02, 0.02, 0.15, s * 0.24 + 0.02, 0.45, 0.19);
     b.box(M.wood, s * 0.24 - 0.02, 0.02, -0.22, s * 0.24 + 0.02, 1.05, -0.18);
     b.box(M.wood, s * 0.24 - 0.02, 0.62, -0.2, s * 0.24 + 0.02, 0.65, 0.2);
+    // the armrest's supports: a turned post up from the front leg, and a spindle halfway back
+    b.cyl(M.wood, s * 0.24, 0.535, 0.17, 0.016, 0.019, 0.17, 10);
+    for (const y of [0.49, 0.58]) b.sphere(M.wood, s * 0.24, y, 0.17, 0.021, 1, 0.55, 1, 10);
+    b.cyl(M.wood, s * 0.24, 0.535, -0.02, 0.01, 0.01, 0.17, 8);
   }
   b.rbox(M.wood, 0, 0.45, -0.02, 0.5, 0.04, 0.45, 0.01);
   for (let i = 0; i < 6; i++) b.box(M.wood, -0.18 + i * 0.072, 0.48, -0.21, -0.16 + i * 0.072, 1.0, -0.19);

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { buildGroup } from '../world/Builder.js';
 import { revealMaterial, PAT } from '../render/RevealMaterial.js';
 import { loadThimbleModel } from './ThimbleGltf.js';
+import { createThimbleRig, CRAWL } from './ThimbleRig.js';
 
 // Thimble: Cradle & Co.'s porcelain "rocking companion", sitting in June's rocking chair in front of
 // her north window. In the holdout his chair is behind you and he grows restless when nobody sings to
@@ -26,6 +27,14 @@ const WATCH_COS = Math.cos(0.42); // within ~24° of the centre of your view = w
 const MOON = 0x8ea2cf;
 const GROW = 0.45;             // he swells up to 1 + GROW
 const HEAD_H = 0.34;           // doll origin to the middle of his face, clinging (unscaled)
+// the rocking chair (props.rockingChair, its own space): the armrests' tops, where his hands rest
+// (the Blender doll), and the seat's front corners, which he holds as he lowers himself off it
+const ARMREST = { x: 0.24, y: 0.65, z: 0.1 }, SEAT_EDGE = { x: 0.15, y: 0.47, z: 0.2 };
+// climbing down (progress k 0..1, the first CLIMB metres): A slide to the seat's edge (to 0.3), B drop
+// off it onto his feet, holding the edge (to 0.55), C bend down, hands to the floor (to 0.8), D down
+// onto his knees and away on all fours. His origin (his hips), in the chair's space; the standing and
+// squatting heights scale with his size.
+const CLIMB_KEYS = { edgeZ: 0.11, standY: 0.33, standZ: 0.31, squatY: 0.27, squatZ: 0.33, handFloorZ: 0.58, handFloorX: 0.13 };
 
 const UNIT_Z = new THREE.Vector3(0, 0, 1);
 const lerp = (a, b, k) => a + (b - a) * k;
@@ -258,10 +267,13 @@ export class Thimble {
     this.doll.clear();
     this.doll.add(m.root);
     Object.assign(this, { torso: m.torso, neck: m.neck, head: m.head, key: m.key, arms: m.arms, legs: m.legs, listeners: m.listeners });
+    this.doll.updateWorldMatrix(true, true);
     this.mats = Object.entries(m.mats).filter(([n]) => n !== 'eye' && n !== 'hole').map(([, v]) => v);
     this.eyeMat = m.eyeMat; this.holeMat = m.holeMat; this.mouthIn = m.mats.mouthIn;
     this.blender = true;
-    this.pose(0, this.ph || 0);
+    this.rig = createThimbleRig(m, this.doll, m.meshes);
+    this.rigMode = null;
+    this.seatPose();
     return true;
   }
 
@@ -366,7 +378,7 @@ export class Thimble {
       this.rocker.rotation.x = Math.sin(this.rockPhase) * (0.03 + this.a * 0.1) * (this.u > 0 ? 0.4 : 1);
     }
     this.applyGlow(this.active ? 0.015 + 0.22 * smooth(0, 1, this.u) : 0);
-    this.updateListeners(dt, 1.2);
+    if (!this.watched) this.updateListeners(dt, 1.2); // watched, nothing about him moves
     return this.active && this.a >= 1;
   }
 
@@ -406,19 +418,17 @@ export class Thimble {
   // put him where progress u says, in the matching pose
   place(dt) {
     const u = this.u, L = this.pathLen, g = this.g;
-    if (u <= 0) { if (this.doll.parent !== this.rocker) this.toChair(); this.pose(0, this.ph); return; }
+    if (u <= 0) { if (this.doll.parent !== this.rocker) this.toChair(); this.seatPose(); return; }
     if (this.doll.parent !== g.scene) g.scene.attach(this.doll);
     const climbK = Math.min(1, (u * L) / CLIMB);
-    const seat = this.rocker.localToWorld(this._v || (this._v = new THREE.Vector3(0, SEAT.y, SEAT.z)).set(0, SEAT.y, SEAT.z));
-    let x, z, y, yaw;
+    this.doll.scale.setScalar(1 + GROW * this.a);
     const pl = g.player.pos;
     if (climbK < 1) {
-      // sliding off the seat: forward and down, landing on all fours
-      const [px, pz] = PATH[0];
-      x = lerp(seat.x, px, climbK); z = lerp(seat.z, pz, climbK);
-      y = lerp(seat.y, 0, climbK) + Math.sin(climbK * Math.PI) * 0.06;
-      yaw = Math.atan2(px - seat.x, pz - seat.z);
-    } else {
+      this.climbAt(climbK, PATH[0][0], PATH[0][1], Math.atan2(PATH[1][0] - PATH[0][0], PATH[1][1] - PATH[0][1]));
+      return;
+    }
+    let x, z, y, yaw;
+    {
       let d = u * L - CLIMB, i = 0;
       while (i < PATH.length - 2 && d > Math.hypot(PATH[i + 1][0] - PATH[i][0], PATH[i + 1][1] - PATH[i][1])) {
         d -= Math.hypot(PATH[i + 1][0] - PATH[i][0], PATH[i + 1][1] - PATH[i][1]); i++;
@@ -433,18 +443,140 @@ export class Thimble {
     }
     this.doll.position.set(x, y, z);
     this.doll.rotation.set(0, yaw, 0);
-    this.doll.scale.setScalar(1 + GROW * this.a);
     // his head turns toward you
     const hy = Math.atan2(pl.x - x, pl.z - z) - yaw;
     this.headYaw = Math.max(-0.9, Math.min(0.9, Math.atan2(Math.sin(hy), Math.cos(hy))));
-    this.pose(climbK, this.ph);
+    this.crawlPose();
+  }
+
+  // ---------------------------------------------------------------- the modes (game and model viewer)
+  // In his chair. The Blender doll rests his hands on the armrests.
+  seatPose() {
+    this.pose(0, this.ph || 0);
+    if (!this.rig) return;
+    this.rigMode = 'seat';
+    this.rig.frame();
+    this.armrestHands(1);
+  }
+
+  armrestHands(w) {
+    const R = this.rig, rk = this.rocker, V = THREE.Vector3;
+    const n = new V(0, 1, 0).applyQuaternion(rk.getWorldQuaternion(new THREE.Quaternion()));
+    const f = new V(0, 0, 1).applyQuaternion(rk.getWorldQuaternion(new THREE.Quaternion()));
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1;
+      R.placeHand(i, rk.localToWorld(new V(s * ARMREST.x, ARMREST.y, ARMREST.z)), n, f, R.shoulderPole(i, 0.2, 0.45, 0.25), w);
+    }
+  }
+
+  // Climbing down from the chair, at progress k (0..1), toward (lx, lz) on the floor where he sets off on
+  // all fours, facing `lyaw`. Works at any k (he can be frozen halfway).
+  climbAt(k, lx, lz, lyaw) {
+    const rk = this.rocker, d = this.doll, V = THREE.Vector3, sc = d.scale.x, C = CLIMB_KEYS;
+    if (d.parent !== this.g.scene) this.g.scene.attach(d);
+    const ka = Math.min(1, k / 0.3), kb = THREE.MathUtils.clamp((k - 0.3) / 0.25, 0, 1);
+    const kc = THREE.MathUtils.clamp((k - 0.55) / 0.25, 0, 1), kd = smooth(0.8, 1, k);
+    const sa = smooth(0, 1, ka), sb = smooth(0, 1, kb), sc2 = smooth(0, 1, kc);
+    // his hips, in the chair's space: along the seat, off it (a drop: falling, so the height goes first
+    // slowly then fast), then down into a squat
+    const p = new V(0, SEAT.y, lerp(SEAT.z, C.edgeZ, sa));
+    if (k > 0.3) { p.z = lerp(C.edgeZ, C.standZ, sb); p.y = lerp(SEAT.y, C.standY * sc, kb * kb); }
+    if (k > 0.55) { p.z = lerp(C.standZ, C.squatZ, sc2); p.y = lerp(C.standY * sc, C.squatY * sc, sc2); }
+    const w = rk.localToWorld(p.clone());
+    // D: on to his knees and off: toward the start of the path, the hips settling as the torso lifts
+    const lift = lerp(0, this.blender ? CRAWL.LIFT : 0.17, kd);
+    w.x = lerp(w.x, lx, kd); w.z = lerp(w.z, lz, kd); w.y = lerp(w.y, 0, kd);
+    d.position.copy(w);
+    const ry = rk.getWorldQuaternion(new THREE.Quaternion());
+    const cyaw = new THREE.Euler().setFromQuaternion(ry, 'YXZ').y;
+    const dy = Math.atan2(Math.sin(lyaw - cyaw), Math.cos(lyaw - cyaw));
+    d.rotation.set(0, cyaw + dy * kd, 0);
+    // the body: upright on the seat, a little forward as he lowers himself, bent over as his hands go
+    // down, then flat on all fours
+    this.pose(kd, this.ph || 0);
+    const T = this.torso;
+    T.position.y = lift;
+    T.rotation.x = k < 0.55 ? lerp(0.04, 0.2, k / 0.55) : k < 0.8 ? lerp(0.2, 1.0, sc2) : lerp(1.0, 1.22, kd);
+    this.neck.rotation.x = lerp(0.12, -0.95, smooth(0.3, 1.22, T.rotation.x));
+    for (const l of this.legs) {
+      l.hp.position.y = 0.03 + lift;
+      // legs: straight out on the seat, bending over its edge, straightening to stand, squatting
+      const hx = k < 0.3 ? -1.52 : k < 0.55 ? lerp(-1.52, -0.15, sb) : lerp(-0.15, -1.0, sc2);
+      const kx = k < 0.3 ? 1.5 * smooth(0.55, 1, ka) + 0.06 : k < 0.55 ? lerp(1.56, 0.25, sb) : lerp(0.25, 1.6, sc2);
+      if (k < 0.8) { l.hp.rotation.set(hx, 0, l.s * 0.04); l.kn.rotation.set(kx, 0, 0); }
+    }
+    for (const a of this.arms) { a.sh.rotation.set(-0.2, 0, a.s * 0.15); a.el.rotation.set(-0.3, 0, 0); }
+    if (!this.rig) return;
+    // the Blender doll: hands and feet on the chair and the floor
+    const R = this.rig;
+    this.rigMode = 'climb';
+    R.frame();
+    const up = new V(0, 1, 0).applyQuaternion(ry), fw = new V(0, 0, 1).applyQuaternion(ry);
+    for (let i = 0; i < 2; i++) {
+      const s = i ? 1 : -1;
+      // hands: the armrests → the seat's front corners → the floor ahead (lifted between them)
+      const arm = rk.localToWorld(new V(s * ARMREST.x, ARMREST.y, ARMREST.z));
+      const edge = rk.localToWorld(new V(s * SEAT_EDGE.x, SEAT_EDGE.y, SEAT_EDGE.z));
+      const fl = rk.localToWorld(new V(s * C.handFloorX * sc, 0, C.handFloorZ));
+      fl.y = 0;
+      let at, n = up;
+      const tb = smooth(0, 0.5, kb), tc = smooth(0, 0.6, kc);
+      if (k < 0.55) at = arm.clone().lerp(edge, tb).addScaledVector(up, Math.sin(Math.PI * tb) * 0.05);
+      else { at = edge.clone().lerp(fl, tc).addScaledVector(up, Math.sin(Math.PI * tc) * 0.07); n = up.clone().lerp(new V(0, 1, 0), tc).normalize(); }
+      R.placeHand(i, at, n, fw, R.shoulderPole(i, 0.3, 0.4, k < 0.55 ? 0.2 : -0.1));
+      // feet: on the floor once he stands (where they landed), knees on it in D
+      if (k > 0.3 && k < 0.8) {
+        const ft = rk.localToWorld(new V(s * 0.065, 0, C.standZ + 0.05));
+        ft.y = 0.048 * sc;
+        const L = this.legs[i];
+        const ankle = L.kn.localToWorld(new V(0, -0.165, 0));
+        if (k > 0.55 || ankle.y < ft.y) R.foot(i, ft); // (in B, once his feet reach the floor)
+      } else if (k >= 0.8) {
+        const knee = this.legs[i].kn.getWorldPosition(new V()).lerp(R.neutral(2 + i), kd);
+        R.kneel(i, knee, 1);
+      }
+    }
+  }
+
+  // On all fours. The Blender doll plants his hands and knees on the floor while they bear weight and
+  // steps between plants as he moves (so they never slide), and stays still when he does.
+  crawlPose() {
+    const R = this.rig;
+    const from = R && this.rigMode !== 'crawl' ? (R.frame(), R.contacts()) : null;
+    this.pose(1, this.ph || 0);
+    if (!R) return;
+    R.frame();
+    if (from) R.resetGait(from);
+    this.rigMode = 'crawl';
+    const t = R.gaitTargets(), up = new THREE.Vector3(0, 1, 0);
+    // the hips ride over the knees: their height is what keeps both knees (a thigh's length below)
+    // on their planted spots, so the knees do not slide (a natural bob)
+    const d = this.doll, sc = d.scale.x, thigh = 0.15 * sc;
+    let want = 0;
+    for (let i = 0; i < 2; i++) {
+      const hp = this.legs[i].hp.getWorldPosition(new THREE.Vector3()), k = t[2 + i];
+      const h = Math.hypot(hp.x - k.x, hp.z - k.z);
+      want += k.y + Math.sqrt(Math.max(0, thigh * thigh - h * h));
+    }
+    const lift = THREE.MathUtils.clamp((want / 2 - d.position.y) / sc - 0.03, CRAWL.LIFT - 0.04, CRAWL.LIFT + 0.03);
+    this.torso.position.y = lift;
+    for (const l of this.legs) l.hp.position.y = 0.03 + lift;
+    R.frame();
+    // a hand bearing weight keeps the orientation it landed with (it does not turn under the arm)
+    for (let i = 0; i < 2; i++) {
+      const down = !R.gait.swing[i];
+      const q = R.placeHand(i, t[i], up, R.fwd, R.shoulderPole(i, 0.3, 0.3, -0.1), 1, 0.6, down ? R.gait.handQ[i] : null);
+      R.gait.handQ[i] = down ? (R.gait.handQ[i] || q) : null;
+    }
+    for (let i = 0; i < 2; i++) R.kneel(i, t[2 + i]);
   }
 
   // k: 0 seated → 1 on all fours. ph: gait phase. c: clinging to your face (the kill).
   pose(k, ph, c = 0) {
     const sw = Math.sin(ph), sw2 = Math.sin(ph + Math.PI);
     const T = this.torso, N = this.neck;
-    T.position.y = lerp(0, 0.17, k);
+    T.position.y = lerp(0, this.blender ? CRAWL.LIFT : 0.17, k);
+    for (const a of this.arms) if (a.hd) a.hd.rotation.set(0, 0, 0); // (the Blender doll's wrists: the rig turns them)
     T.rotation.set(lerp(0.04, 1.22, k), 0, Math.sin(ph * 0.5) * 0.06 * k);
     N.rotation.set(lerp(0.12, -0.95, k), this.headYaw * (1 - c), this.tilt);
     for (const a of this.arms) {
@@ -456,9 +588,10 @@ export class Thimble {
     for (const l of this.legs) {
       const g = l.s < 0 ? sw2 : sw;
       l.hp.position.y = 0.03 + T.position.y;
-      // seated: thighs forward over the edge, shins down. Crawling: knees on the floor, shins trailing
-      l.hp.rotation.set(lerp(-1.5, 0.28 - g * 0.3, k), 0, l.s * 0.06 * k);
-      l.kn.rotation.set(lerp(1.45, 1.35 + g * 0.15, k), 0, 0);
+      // seated: legs straight out along the seat (too short to bend over its edge: shins hanging from
+      // the back of the seat went through it). Crawling: knees on the floor, shins trailing
+      l.hp.rotation.set(lerp(-1.52, 0.28 - g * 0.3, k), 0, l.s * 0.06 * k);
+      l.kn.rotation.set(lerp(0.06, 1.35 + g * 0.15, k), 0, 0);
     }
     if (c > 0) {
       // on your face: upright, arms spread round your head, clawing; legs kicking
